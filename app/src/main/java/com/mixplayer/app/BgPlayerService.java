@@ -6,6 +6,7 @@ import android.app.NotificationManager;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
 import androidx.annotation.Nullable;
@@ -25,17 +26,23 @@ public class BgPlayerService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            NotificationChannel ch = new NotificationChannel(CH_ID, "MIX Player Background", NotificationManager.IMPORTANCE_LOW);
-            NotificationManager nm = getSystemService(NotificationManager.class);
-            if (nm != null) nm.createNotificationChannel(ch);
-            Notification n = new Notification.Builder(this, CH_ID)
-                    .setContentTitle("MIX Player")
-                    .setContentText(currentTitle.isEmpty() ? "Playing in background" : currentTitle)
-                    .setSmallIcon(R.drawable.ic_music)
-                    .build();
-            startForeground(1, n);
-        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                NotificationChannel ch = new NotificationChannel(CH_ID, "MIX Player Background", NotificationManager.IMPORTANCE_LOW);
+                NotificationManager nm = getSystemService(NotificationManager.class);
+                if (nm != null) nm.createNotificationChannel(ch);
+                Notification n = new Notification.Builder(this, CH_ID)
+                        .setContentTitle("MIX Player")
+                        .setContentText(currentTitle.isEmpty() ? "Playing in background" : currentTitle)
+                        .setSmallIcon(R.drawable.ic_music)
+                        .build();
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+                } else {
+                    startForeground(1, n);
+                }
+            }
+        } catch (Exception ignored) {}
         return START_STICKY;
     }
 
