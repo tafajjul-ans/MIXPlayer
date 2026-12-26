@@ -281,7 +281,15 @@ public class MainActivity extends AppCompatActivity {
                 for (MediaItemModel m : allFiles) {
                     if (m.uri.equals(uriStr)) { name = m.title; break; }
                 }
-                File outFile = new File(vaultDir, (showingVideos ? "V_" : "A_") + System.currentTimeMillis() + "_" + name);
+                String vaultName = (showingVideos ? "V_" : "A_") + System.currentTimeMillis() + "_" + name;
+                File outFile = new File(vaultDir, vaultName);
+                String origPath = getRealPathFromUri(uri);
+                if (origPath != null) {
+                    prefs.edit()
+                        .putString("vault_orig_path_" + vaultName, origPath)
+                        .putString("vault_orig_name_" + vaultName, name)
+                        .apply();
+                }
                 try (InputStream in = getContentResolver().openInputStream(uri);
                      FileOutputStream out = new FileOutputStream(outFile)) {
                     if (in == null) continue;
@@ -516,6 +524,18 @@ public class MainActivity extends AppCompatActivity {
         } else {
             miniPlayer.setVisibility(View.GONE);
         }
+    }
+
+
+    private String getRealPathFromUri(Uri uri) {
+        String[] proj = { MediaStore.MediaColumns.DATA };
+        try (Cursor c = getContentResolver().query(uri, proj, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                int idx = c.getColumnIndex(MediaStore.MediaColumns.DATA);
+                if (idx >= 0) return c.getString(idx);
+            }
+        } catch (Exception ignored) {}
+        return null;
     }
 
 }

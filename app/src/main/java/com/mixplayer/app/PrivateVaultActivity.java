@@ -151,23 +151,50 @@ public class PrivateVaultActivity extends AppCompatActivity {
     }
 
     private void unhideSelected() {
-        File outDir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "MIXPlayer_Restored");
-        if (!outDir.exists()) outDir.mkdirs();
+        android.content.SharedPreferences prefs = getSharedPreferences("mix_prefs", MODE_PRIVATE);
         int ok = 0;
         for (int idx : selected) {
             File src = files[idx];
-            File dst = new File(outDir, src.getName());
+            String vName = src.getName();
+            String origPath = prefs.getString("vault_orig_path_" + vName, null);
+            String origName = prefs.getString("vault_orig_name_" + vName, null);
+
+            if (origName == null) {
+                origName = vName.replaceFirst("^[VA]_\\d+_", "");
+            }
+
+            File dst;
+            if (origPath != null) {
+                File origFile = new File(origPath);
+                File parent = origFile.getParentFile();
+                if (parent != null && !parent.exists()) parent.mkdirs();
+                dst = (parent != null && parent.exists() && parent.canWrite())
+                        ? new File(parent, origName)
+                        : new File(new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "MIXPlayer_Restored"), origName);
+            } else {
+                File fallback = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "MIXPlayer_Restored");
+                if (!fallback.exists()) fallback.mkdirs();
+                dst = new File(fallback, origName);
+            }
+
+            File dstParent = dst.getParentFile();
+            if (dstParent != null && !dstParent.exists()) dstParent.mkdirs();
+
             try (FileInputStream in = new FileInputStream(src);
                  FileOutputStream out = new FileOutputStream(dst)) {
                 byte[] buf = new byte[8192];
                 int len;
                 while ((len = in.read(buf)) > 0) out.write(buf, 0, len);
                 src.delete();
+                prefs.edit()
+                    .remove("vault_orig_path_" + vName)
+                    .remove("vault_orig_name_" + vName)
+                    .apply();
                 MediaScannerConnection.scanFile(this, new String[]{dst.getAbsolutePath()}, null, null);
                 ok++;
             } catch (Exception ignored) {}
         }
-        Toast.makeText(this, ok + " file(s) restored to Downloads/MIXPlayer_Restored", Toast.LENGTH_LONG).show();
+        Toast.makeText(this, ok + " file(s) restored to original folder", Toast.LENGTH_LONG).show();
         showVaultFiles();
     }
 
