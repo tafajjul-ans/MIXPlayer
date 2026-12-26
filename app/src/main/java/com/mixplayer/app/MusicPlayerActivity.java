@@ -234,4 +234,60 @@ public class MusicPlayerActivity extends AppCompatActivity {
         // Do NOT release sharedPlayer here so music keeps playing in background!
         handler.removeCallbacks(updater);
     }
+
+    public static void showQueueDialogFrom(android.app.Activity act) {
+        if (titles.isEmpty()) {
+            Toast.makeText(act, "Queue khali hai", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        android.widget.ListView lv = new android.widget.ListView(act);
+        lv.setBackgroundColor(0xFF121216);
+        lv.setDivider(new android.graphics.drawable.ColorDrawable(0xFF24242E));
+        lv.setDividerHeight(1);
+
+        android.widget.BaseAdapter qAdapter = new android.widget.BaseAdapter() {
+            @Override public int getCount() { return titles.size(); }
+            @Override public Object getItem(int i) { return titles.get(i); }
+            @Override public long getItemId(int i) { return i; }
+            @Override
+            public android.view.View getView(int i, android.view.View v, android.view.ViewGroup parent) {
+                if (v == null) v = act.getLayoutInflater().inflate(R.layout.item_queue, parent, false);
+                TextView idx = v.findViewById(R.id.tvQueueIndex);
+                TextView t = v.findViewById(R.id.tvQueueTitle);
+                android.view.View playing = v.findViewById(R.id.ivQueuePlaying);
+                boolean active = (i == currentIndex);
+                idx.setText(String.valueOf(i + 1));
+                idx.setTextColor(active ? 0xFFB388FF : 0xFF9E9EA7);
+                t.setText(titles.get(i));
+                t.setTextColor(active ? 0xFFB388FF : 0xFFFFFFFF);
+                t.setTypeface(null, active ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+                playing.setVisibility(active ? android.view.View.VISIBLE : android.view.View.GONE);
+                v.setBackgroundColor(active ? 0xFF1E1A2E : 0xFF121216);
+                return v;
+            }
+        };
+        lv.setAdapter(qAdapter);
+        lv.setSelection(Math.max(0, currentIndex - 2));
+
+        AlertDialog dlg = new AlertDialog.Builder(act)
+                .setTitle("Up Next · " + titles.size() + " tracks")
+                .setView(lv)
+                .create();
+        lv.setOnItemClickListener((p, v, pos, id) -> {
+            currentIndex = pos;
+            playedInShuffle.add(currentIndex);
+            String t = titles.get(currentIndex);
+            BgPlayerService.currentTitle = t;
+            ExoPlayer pl = BgPlayerService.getOrCreate(act);
+            pl.setMediaItem(MediaItem.fromUri(Uri.parse(uris.get(currentIndex))));
+            pl.prepare();
+            pl.play();
+            Intent svc = new Intent(act, BgPlayerService.class);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) act.startForegroundService(svc);
+            else act.startService(svc);
+            dlg.dismiss();
+        });
+        dlg.show();
+    }
+
 }

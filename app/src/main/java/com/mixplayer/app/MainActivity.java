@@ -96,6 +96,8 @@ public class MainActivity extends AppCompatActivity {
             }
         });
         findViewById(R.id.btnMiniQueue).setOnClickListener(v ->
+            MusicPlayerActivity.showQueueDialogFrom(this));
+        miniPlayer.setOnClickListener(v ->
             startActivity(new Intent(this, MusicPlayerActivity.class)));
         btnBackFolder = findViewById(R.id.btnBackFolder);
         btnMoreMenu = findViewById(R.id.btnMoreMenu);
