@@ -34,7 +34,11 @@ public class MediaAdapter extends RecyclerView.Adapter<MediaAdapter.VH> {
         MediaItemModel item = items.get(pos);
         h.tvTitle.setText(item.title);
         h.tvMeta.setText(item.meta);
-        h.ivThumb.setImageResource(item.isVideo ? R.drawable.ic_video : R.drawable.ic_music);
+        if (item.isFolder) {
+            h.ivThumb.setImageResource(R.drawable.ic_folder);
+        } else {
+            h.ivThumb.setImageResource(item.isVideo ? R.drawable.ic_video : R.drawable.ic_music);
+        }
         h.itemView.setOnClickListener(v -> listener.onClick(item));
     }
 

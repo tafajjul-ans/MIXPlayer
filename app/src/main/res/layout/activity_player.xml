@@ -10,16 +10,128 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         app:use_controller="true"
-        app:show_timeout="3000"
+        app:show_timeout="4000"
         app:resize_mode="fit" />
 
+    <!-- Pro Top Control Bar -->
+    <LinearLayout
+        android:id="@+id/topBar"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:layout_gravity="top"
+        android:background="#AA000000"
+        android:gravity="center_vertical"
+        android:paddingHorizontal="8dp">
+
+        <ImageButton
+            android:id="@+id/btnPlayerBack"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_back"
+            android:contentDescription="Back" />
+
+        <TextView
+            android:id="@+id/tvPlayerTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:paddingHorizontal="8dp"
+            android:textColor="@color/text_primary"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <ImageButton
+            android:id="@+id/btnAudioTrack"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_audio_track"
+            android:contentDescription="Audio Track" />
+
+        <ImageButton
+            android:id="@+id/btnSubtitle"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_subtitle"
+            android:contentDescription="Subtitles" />
+
+        <ImageButton
+            android:id="@+id/btnAudioDelay"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_delay"
+            android:contentDescription="Audio Delay" />
+
+        <ImageButton
+            android:id="@+id/btnSpeed"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_speed"
+            android:contentDescription="Speed" />
+    </LinearLayout>
+
+    <!-- Floating Side Pro Controls (Lock / Aspect / Rotate) -->
+    <LinearLayout
+        android:id="@+id/sideControls"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="end|center_vertical"
+        android:layout_marginEnd="12dp"
+        android:orientation="vertical"
+        android:background="#88121216"
+        android:padding="4dp">
+
+        <ImageButton
+            android:id="@+id/btnLock"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_lock"
+            android:contentDescription="Lock" />
+
+        <ImageButton
+            android:id="@+id/btnAspect"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_aspect"
+            android:contentDescription="Aspect Ratio" />
+
+        <ImageButton
+            android:id="@+id/btnRotate"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_rotate"
+            android:contentDescription="Rotate" />
+    </LinearLayout>
+
+    <!-- Unlock button when screen is locked -->
+    <ImageButton
+        android:id="@+id/btnUnlock"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_gravity="start|center_vertical"
+        android:layout_marginStart="16dp"
+        android:background="#CC121216"
+        android:src="@drawable/ic_unlock"
+        android:visibility="gone"
+        android:contentDescription="Unlock" />
+
+    <!-- Center Gesture / Status Hint -->
     <TextView
         android:id="@+id/tvGestureHint"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
         android:background="#CC121216"
-        android:paddingHorizontal="18dp"
+        android:paddingHorizontal="20dp"
         android:paddingVertical="10dp"
         android:textColor="@color/text_primary"
         android:textSize="16sp"

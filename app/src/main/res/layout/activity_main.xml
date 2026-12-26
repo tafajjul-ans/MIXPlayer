@@ -6,17 +6,49 @@
     android:orientation="vertical"
     android:background="@color/oled_black">
 
-    <TextView
-        android:id="@+id/tvHeader"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="56dp"
         android:gravity="center_vertical"
-        android:paddingHorizontal="20dp"
-        android:text="MIX Player"
+        android:paddingHorizontal="12dp"
+        android:background="@color/oled_black">
+
+        <ImageButton
+            android:id="@+id/btnBackFolder"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_back"
+            android:visibility="gone"
+            android:contentDescription="Back" />
+
+        <TextView
+            android:id="@+id/tvHeader"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:paddingHorizontal="8dp"
+            android:text="MIX Player"
+            android:textColor="@color/text_primary"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            android:maxLines="1"
+            android:ellipsize="end" />
+    </LinearLayout>
+
+    <EditText
+        android:id="@+id/etSearch"
+        android:layout_width="match_parent"
+        android:layout_height="42dp"
+        android:layout_marginHorizontal="12dp"
+        android:layout_marginBottom="8dp"
+        android:background="@color/surface_card"
+        android:hint="Search folders or files..."
+        android:textColorHint="@color/text_secondary"
         android:textColor="@color/text_primary"
-        android:textSize="22sp"
-        android:textStyle="bold"
-        android:background="@color/oled_black" />
+        android:textSize="14sp"
+        android:paddingHorizontal="14dp"
+        android:singleLine="true" />
 
     <View
         android:layout_width="match_parent"
@@ -28,7 +60,7 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:paddingVertical="8dp"
+        android:paddingVertical="6dp"
         android:clipToPadding="false" />
 
     <com.google.android.material.bottomnavigation.BottomNavigationView
