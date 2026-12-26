@@ -48,7 +48,11 @@ public class MainActivity extends AppCompatActivity {
     private RecyclerView recyclerView;
     private TextView tvHeader, tvRecentTitle;
     private LinearLayout cardRecent, miniPlayer;
-    private TextView tvMiniTitle;
+    private TextView tvMiniTitle, tvMiniTime;
+    private final android.os.Handler miniHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable miniUpdater = new Runnable() {
+        @Override public void run() { updateMiniPlayer(); miniHandler.postDelayed(this, 800); }
+    };
     private ImageButton btnMiniPlayPause;
     private ImageButton btnBackFolder, btnMoreMenu;
     private Button btnPrivacy;
@@ -73,6 +77,9 @@ public class MainActivity extends AppCompatActivity {
         cardRecent = findViewById(R.id.cardRecent);
         miniPlayer = findViewById(R.id.miniPlayer);
         tvMiniTitle = findViewById(R.id.tvMiniTitle);
+        tvMiniTime = findViewById(R.id.tvMiniTime);
+        findViewById(R.id.miniInfoArea).setOnClickListener(v -> startActivity(new Intent(this, MusicPlayerActivity.class)));
+        miniHandler.post(miniUpdater);
         btnMiniPlayPause = findViewById(R.id.btnMiniPlayPause);
         findViewById(R.id.btnMiniClose).setOnClickListener(v -> {
             if (BgPlayerService.sharedPlayer != null) {
@@ -501,6 +508,9 @@ public class MainActivity extends AppCompatActivity {
             miniPlayer.setVisibility(View.VISIBLE);
             tvMiniTitle.setText(BgPlayerService.currentTitle);
             btnMiniPlayPause.setImageResource(BgPlayerService.sharedPlayer.isPlaying() ? R.drawable.ic_pause : R.drawable.ic_play);
+            long c = BgPlayerService.sharedPlayer.getCurrentPosition();
+            long d = Math.max(0, BgPlayerService.sharedPlayer.getDuration());
+            tvMiniTime.setText(formatDuration(c) + " / " + formatDuration(d));
         } else {
             miniPlayer.setVisibility(View.GONE);
         }
