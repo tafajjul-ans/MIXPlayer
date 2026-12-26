@@ -424,7 +424,14 @@ public class MainActivity extends AppCompatActivity {
                             meta += "  •  RESUME " + formatDuration(resumePos);
                         }
                     }
-                    allFiles.add(new MediaItemModel(name, uriStr, meta, folderName, showingVideos, false, isNew));
+                    int pct = 0;
+                    if (showingVideos && durMs > 0) {
+                        long rp = prefs.getLong("pos_" + uriStr, 0);
+                        if (rp > 2000 && rp < durMs - 2000) {
+                            pct = (int) ((rp * 100L) / durMs);
+                        }
+                    }
+                    allFiles.add(new MediaItemModel(name, uriStr, meta, folderName, showingVideos, false, isNew, pct, formatDuration(durMs)));
                 }
             }
         } catch (Exception e) {

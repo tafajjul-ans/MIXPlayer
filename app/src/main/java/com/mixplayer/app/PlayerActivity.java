@@ -97,7 +97,17 @@ public class PlayerActivity extends AppCompatActivity {
         }
 
         player = new ExoPlayer.Builder(this).build();
-        playerView.setPlayer(player);
+                playerView.setPlayer(player);
+        // Theme timeline / progress bar to match MIX Player purple OLED theme
+        try {
+            androidx.media3.ui.DefaultTimeBar tb = playerView.findViewById(androidx.media3.ui.R.id.exo_progress);
+            if (tb != null) {
+                tb.setPlayedColor(0xFF7C4DFF);
+                tb.setScrubberColor(0xFFB388FF);
+                tb.setBufferedColor(0x66B388FF);
+                tb.setUnplayedColor(0x44FFFFFF);
+            }
+        } catch (Exception ignored) {}
         playerView.setUseController(false);
         topBar.setVisibility(View.GONE);
         sideControls.setVisibility(View.GONE);
