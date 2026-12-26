@@ -7,18 +7,35 @@ import android.os.Looper;
 import android.widget.ImageButton;
 import android.widget.SeekBar;
 import android.widget.TextView;
+import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.Player;
 import androidx.media3.exoplayer.ExoPlayer;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
+import java.util.Random;
+import java.util.Set;
 
 public class MusicPlayerActivity extends AppCompatActivity {
+    private static final int MODE_LOOP_ALL = 0;
+    private static final int MODE_LOOP_ONE = 1;
+    private static final int MODE_SHUFFLE = 2;
+
     private ExoPlayer player;
     private SeekBar seekBar;
-    private TextView tvCur, tvTot;
+    private TextView tvTitle, tvCur, tvTot, tvPlayMode;
     private ImageButton btnPlayPause;
-    private boolean repeatOne = false;
+
+    private ArrayList<String> uris = new ArrayList<>();
+    private ArrayList<String> titles = new ArrayList<>();
+    private int currentIndex = 0;
+    private int playMode = MODE_LOOP_ALL;
+    private final Set<Integer> playedInShuffle = new HashSet<>();
+    private final Random random = new Random();
+
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable updater = new Runnable() {
         @Override
@@ -40,30 +57,40 @@ public class MusicPlayerActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_music_player);
 
-        TextView tvTitle = findViewById(R.id.tvMusicTitle);
+        tvTitle = findViewById(R.id.tvMusicTitle);
+        tvPlayMode = findViewById(R.id.tvPlayMode);
         seekBar = findViewById(R.id.seekMusic);
         tvCur = findViewById(R.id.tvCurTime);
         tvTot = findViewById(R.id.tvTotTime);
         btnPlayPause = findViewById(R.id.btnMusicPlayPause);
 
-        String uriStr = getIntent().getStringExtra("uri");
-        String title = getIntent().getStringExtra("title");
-        if (title != null) tvTitle.setText(title);
-
-        player = new ExoPlayer.Builder(this).build();
-        if (uriStr != null) {
-            player.setMediaItem(MediaItem.fromUri(Uri.parse(uriStr)));
-            player.prepare();
-            player.play();
+        ArrayList<String> inUris = getIntent().getStringArrayListExtra("uris");
+        ArrayList<String> inTitles = getIntent().getStringArrayListExtra("titles");
+        if (inUris != null && !inUris.isEmpty()) {
+            uris = inUris;
+            titles = (inTitles != null && inTitles.size() == inUris.size()) ? inTitles : inUris;
+            currentIndex = getIntent().getIntExtra("index", 0);
+        } else {
+            String singleUri = getIntent().getStringExtra("uri");
+            String singleTitle = getIntent().getStringExtra("title");
+            if (singleUri != null) {
+                uris.add(singleUri);
+                titles.add(singleTitle != null ? singleTitle : "Track");
+            }
         }
 
-        findViewById(R.id.btnMusicBack).setOnClickListener(v -> finish());
-        findViewById(R.id.btnMusicPrev).setOnClickListener(v -> player.seekTo(Math.max(0, player.getCurrentPosition() - 10000)));
-        findViewById(R.id.btnMusicNext).setOnClickListener(v -> player.seekTo(Math.min(player.getDuration(), player.getCurrentPosition() + 10000)));
-        findViewById(R.id.btnRepeat).setOnClickListener(v -> {
-            repeatOne = !repeatOne;
-            player.setRepeatMode(repeatOne ? Player.REPEAT_MODE_ONE : Player.REPEAT_MODE_OFF);
+        player = new ExoPlayer.Builder(this).build();
+        player.addListener(new Player.Listener() {
+            @Override
+            public void onPlaybackStateChanged(int state) {
+                if (state == Player.STATE_ENDED) playNextAuto();
+            }
         });
+
+        findViewById(R.id.btnMusicBack).setOnClickListener(v -> finish());
+        findViewById(R.id.btnMusicPrev).setOnClickListener(v -> playPrev());
+        findViewById(R.id.btnMusicNext).setOnClickListener(v -> playNextAuto());
+        findViewById(R.id.btnRepeat).setOnClickListener(v -> cyclePlayMode());
 
         btnPlayPause.setOnClickListener(v -> {
             if (player.isPlaying()) {
@@ -83,7 +110,60 @@ public class MusicPlayerActivity extends AppCompatActivity {
             @Override public void onStopTrackingTouch(SeekBar sb) {}
         });
 
+        playAtIndex(currentIndex);
         handler.post(updater);
+    }
+
+    private void cyclePlayMode() {
+        playMode = (playMode + 1) % 3;
+        if (playMode == MODE_LOOP_ALL) {
+            tvPlayMode.setText("LOOP ALL");
+            Toast.makeText(this, "Mode: Loop All (Folder)", Toast.LENGTH_SHORT).show();
+        } else if (playMode == MODE_LOOP_ONE) {
+            tvPlayMode.setText("LOOP ONE");
+            Toast.makeText(this, "Mode: Loop One Song", Toast.LENGTH_SHORT).show();
+        } else {
+            playedInShuffle.clear();
+            playedInShuffle.add(currentIndex);
+            tvPlayMode.setText("SHUFFLE");
+            Toast.makeText(this, "Mode: Random (Unplayed)", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void playAtIndex(int idx) {
+        if (uris.isEmpty()) return;
+        currentIndex = ((idx % uris.size()) + uris.size()) % uris.size();
+        playedInShuffle.add(currentIndex);
+        tvTitle.setText(titles.get(currentIndex));
+        player.setMediaItem(MediaItem.fromUri(Uri.parse(uris.get(currentIndex))));
+        player.prepare();
+        player.play();
+        btnPlayPause.setImageResource(R.drawable.ic_pause);
+    }
+
+    private void playNextAuto() {
+        if (uris.isEmpty()) return;
+        if (playMode == MODE_LOOP_ONE) {
+            playAtIndex(currentIndex);
+        } else if (playMode == MODE_SHUFFLE) {
+            if (playedInShuffle.size() >= uris.size()) playedInShuffle.clear();
+            List<Integer> unplayed = new ArrayList<>();
+            for (int i = 0; i < uris.size(); i++) {
+                if (!playedInShuffle.contains(i)) unplayed.add(i);
+            }
+            int nextIdx = unplayed.isEmpty() ? 0 : unplayed.get(random.nextInt(unplayed.size()));
+            playAtIndex(nextIdx);
+        } else {
+            playAtIndex(currentIndex + 1);
+        }
+    }
+
+    private void playPrev() {
+        if (player.getCurrentPosition() > 3000) {
+            player.seekTo(0);
+        } else {
+            playAtIndex(currentIndex - 1);
+        }
     }
 
     private String fmt(long ms) {

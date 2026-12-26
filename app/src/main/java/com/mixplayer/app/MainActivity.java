@@ -11,14 +11,18 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
 import android.text.Editable;
+import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.View;
+import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.annotation.NonNull;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
@@ -26,6 +30,8 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -39,10 +45,12 @@ public class MainActivity extends AppCompatActivity {
     private RecyclerView recyclerView;
     private TextView tvHeader, tvRecentTitle;
     private LinearLayout cardRecent;
-    private ImageButton btnBackFolder;
+    private ImageButton btnBackFolder, btnMoreMenu;
+    private Button btnPrivacy;
     private EditText etSearch;
     private boolean showingVideos = true;
     private String currentFolder = null;
+    private boolean selectionMode = false;
 
     private final List<MediaItemModel> allFiles = new ArrayList<>();
     private final List<MediaItemModel> displayList = new ArrayList<>();
@@ -59,12 +67,16 @@ public class MainActivity extends AppCompatActivity {
         tvRecentTitle = findViewById(R.id.tvRecentTitle);
         cardRecent = findViewById(R.id.cardRecent);
         btnBackFolder = findViewById(R.id.btnBackFolder);
+        btnMoreMenu = findViewById(R.id.btnMoreMenu);
+        btnPrivacy = findViewById(R.id.btnPrivacy);
         etSearch = findViewById(R.id.etSearch);
         recyclerView = findViewById(R.id.recyclerView);
         BottomNavigationView bottomNav = findViewById(R.id.bottomNav);
 
-        findViewById(R.id.btnPrivacy).setOnClickListener(v ->
+        btnPrivacy.setOnClickListener(v ->
                 startActivity(new Intent(this, PrivateVaultActivity.class)));
+
+        btnMoreMenu.setOnClickListener(this::showSelectionMenu);
 
         cardRecent.setOnClickListener(v -> {
             String uri = prefs.getString("last_video_uri", null);
@@ -78,33 +90,56 @@ public class MainActivity extends AppCompatActivity {
         });
 
         recyclerView.setLayoutManager(new LinearLayoutManager(this));
-        adapter = new MediaAdapter(displayList, item -> {
-            if (item.isFolder) {
-                currentFolder = item.folder;
-                etSearch.setText("");
-                renderList();
-            } else {
-                // Mark as played so NEW badge disappears
-                prefs.edit().putBoolean("played_" + item.uri, true).apply();
-                if (item.isVideo) {
-                    Intent intent = new Intent(this, PlayerActivity.class);
-                    intent.putExtra("uri", item.uri);
-                    intent.putExtra("title", item.title);
-                    startActivity(intent);
-                } else {
-                    Intent intent = new Intent(this, MusicPlayerActivity.class);
-                    intent.putExtra("uri", item.uri);
-                    intent.putExtra("title", item.title);
-                    startActivity(intent);
-                }
-            }
-        });
+        adapter = new MediaAdapter(displayList,
+                (item, pos) -> {
+                    if (selectionMode && !item.isFolder) {
+                        toggleSelection(item.uri);
+                        return;
+                    }
+                    if (item.isFolder) {
+                        currentFolder = item.folder;
+                        etSearch.setText("");
+                        renderList();
+                    } else {
+                        prefs.edit().putBoolean("played_" + item.uri, true).apply();
+                        if (item.isVideo) {
+                            Intent intent = new Intent(this, PlayerActivity.class);
+                            intent.putExtra("uri", item.uri);
+                            intent.putExtra("title", item.title);
+                            startActivity(intent);
+                        } else {
+                            ArrayList<String> uris = new ArrayList<>();
+                            ArrayList<String> titles = new ArrayList<>();
+                            int startIndex = 0;
+                            for (MediaItemModel m : displayList) {
+                                if (!m.isFolder) {
+                                    if (m.uri.equals(item.uri)) startIndex = uris.size();
+                                    uris.add(m.uri);
+                                    titles.add(m.title);
+                                }
+                            }
+                            Intent intent = new Intent(this, MusicPlayerActivity.class);
+                            intent.putStringArrayListExtra("uris", uris);
+                            intent.putStringArrayListExtra("titles", titles);
+                            intent.putExtra("index", startIndex);
+                            startActivity(intent);
+                        }
+                    }
+                },
+                (item, pos) -> {
+                    selectionMode = true;
+                    toggleSelection(item.uri);
+                });
         recyclerView.setAdapter(adapter);
 
         btnBackFolder.setOnClickListener(v -> {
-            currentFolder = null;
-            etSearch.setText("");
-            renderList();
+            if (selectionMode) {
+                exitSelectionMode();
+            } else {
+                currentFolder = null;
+                etSearch.setText("");
+                renderList();
+            }
         });
 
         etSearch.addTextChangedListener(new TextWatcher() {
@@ -114,6 +149,7 @@ public class MainActivity extends AppCompatActivity {
         });
 
         bottomNav.setOnItemSelectedListener(item -> {
+            exitSelectionMode();
             if (item.getItemId() == R.id.nav_videos) {
                 showingVideos = true;
                 currentFolder = null;
@@ -133,17 +169,133 @@ public class MainActivity extends AppCompatActivity {
         checkPermissionsAndLoad();
     }
 
+    private void toggleSelection(String uri) {
+        if (adapter.selectedUris.contains(uri)) adapter.selectedUris.remove(uri);
+        else adapter.selectedUris.add(uri);
+
+        if (adapter.selectedUris.isEmpty()) {
+            exitSelectionMode();
+        } else {
+            btnPrivacy.setVisibility(View.GONE);
+            btnMoreMenu.setVisibility(View.VISIBLE);
+            btnBackFolder.setVisibility(View.VISIBLE);
+            tvHeader.setText(adapter.selectedUris.size() + " selected");
+            adapter.notifyDataSetChanged();
+        }
+    }
+
+    private void exitSelectionMode() {
+        selectionMode = false;
+        adapter.selectedUris.clear();
+        btnMoreMenu.setVisibility(View.GONE);
+        btnPrivacy.setVisibility(View.VISIBLE);
+        renderList();
+    }
+
+    private void showSelectionMenu(View anchor) {
+        PopupMenu popup = new PopupMenu(this, anchor);
+        popup.getMenu().add(0, 1, 0, "Move to Private");
+        popup.getMenu().add(0, 2, 1, "Delete");
+        popup.setOnMenuItemClickListener(m -> {
+            if (m.getItemId() == 1) {
+                askPinAndMoveToPrivate();
+            } else if (m.getItemId() == 2) {
+                confirmDeleteSelected();
+            }
+            return true;
+        });
+        popup.show();
+    }
+
+    private void askPinAndMoveToPrivate() {
+        String savedPin = prefs.getString("vault_pin", null);
+        boolean isSetup = (savedPin == null);
+        EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        input.setHint(isSetup ? "Create 4-digit PIN" : "Enter Private PIN to confirm");
+
+        new AlertDialog.Builder(this)
+                .setTitle(isSetup ? "Set Private Vault PIN" : "Confirm PIN to Hide")
+                .setView(input)
+                .setPositiveButton("Hide", (d, w) -> {
+                    String entered = input.getText().toString().trim();
+                    if (isSetup) {
+                        if (entered.length() < 4) {
+                            Toast.makeText(this, "PIN kam se kam 4 digits ka rakhein", Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        prefs.edit().putString("vault_pin", entered).apply();
+                        moveSelectedToVault();
+                    } else if (entered.equals(savedPin)) {
+                        moveSelectedToVault();
+                    } else {
+                        Toast.makeText(this, "Wrong PIN!", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void moveSelectedToVault() {
+        File vaultDir = new File(getFilesDir(), "vault");
+        if (!vaultDir.exists()) vaultDir.mkdirs();
+        int moved = 0;
+
+        for (String uriStr : new ArrayList<>(adapter.selectedUris)) {
+            try {
+                Uri uri = Uri.parse(uriStr);
+                String name = "hidden_" + System.currentTimeMillis();
+                for (MediaItemModel m : allFiles) {
+                    if (m.uri.equals(uriStr)) { name = m.title; break; }
+                }
+                File outFile = new File(vaultDir, (showingVideos ? "V_" : "A_") + System.currentTimeMillis() + "_" + name);
+                try (InputStream in = getContentResolver().openInputStream(uri);
+                     FileOutputStream out = new FileOutputStream(outFile)) {
+                    if (in == null) continue;
+                    byte[] buf = new byte[8192];
+                    int len;
+                    while ((len = in.read(buf)) > 0) out.write(buf, 0, len);
+                }
+                getContentResolver().delete(uri, null, null);
+                moved++;
+            } catch (Exception ignored) {}
+        }
+        Toast.makeText(this, moved + " file(s) moved to Private Vault", Toast.LENGTH_SHORT).show();
+        exitSelectionMode();
+        loadAllMedia();
+    }
+
+    private void confirmDeleteSelected() {
+        int count = adapter.selectedUris.size();
+        new AlertDialog.Builder(this)
+                .setTitle("Delete " + count + " file(s)?")
+                .setMessage("Ye files permanently delete ho jayengi.")
+                .setPositiveButton("Delete", (d, w) -> {
+                    int deleted = 0;
+                    for (String uriStr : new ArrayList<>(adapter.selectedUris)) {
+                        try {
+                            deleted += getContentResolver().delete(Uri.parse(uriStr), null, null);
+                        } catch (Exception ignored) {}
+                    }
+                    Toast.makeText(this, deleted + " file(s) deleted", Toast.LENGTH_SHORT).show();
+                    exitSelectionMode();
+                    loadAllMedia();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
         updateRecentCard();
-        if (!allFiles.isEmpty()) loadAllMedia();
+        if (!allFiles.isEmpty() && !selectionMode) loadAllMedia();
     }
 
     private void updateRecentCard() {
         String lastUri = prefs.getString("last_video_uri", null);
         String lastTitle = prefs.getString("last_video_title", "");
-        if (showingVideos && currentFolder == null && lastUri != null) {
+        if (showingVideos && currentFolder == null && !selectionMode && lastUri != null) {
             long pos = prefs.getLong("pos_" + lastUri, 0);
             cardRecent.setVisibility(View.VISIBLE);
             tvRecentTitle.setText(lastTitle + (pos > 0 ? "  (" + formatDuration(pos) + ")" : ""));
@@ -154,7 +306,9 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     public void onBackPressed() {
-        if (currentFolder != null) {
+        if (selectionMode) {
+            exitSelectionMode();
+        } else if (currentFolder != null) {
             currentFolder = null;
             etSearch.setText("");
             renderList();
@@ -174,11 +328,8 @@ public class MainActivity extends AppCompatActivity {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED)
                 needed.add(Manifest.permission.READ_EXTERNAL_STORAGE);
         }
-        if (!needed.isEmpty()) {
-            ActivityCompat.requestPermissions(this, needed.toArray(new String[0]), REQ_PERM);
-        } else {
-            loadAllMedia();
-        }
+        if (!needed.isEmpty()) ActivityCompat.requestPermissions(this, needed.toArray(new String[0]), REQ_PERM);
+        else loadAllMedia();
     }
 
     @Override
@@ -227,8 +378,7 @@ public class MainActivity extends AppCompatActivity {
                         File parent = new File(path).getParentFile();
                         if (parent != null) folderName = parent.getName();
                     }
-                    Uri uri = ContentUris.withAppendedId(collection, id);
-                    String uriStr = uri.toString();
+                    String uriStr = ContentUris.withAppendedId(collection, id).toString();
                     boolean played = prefs.getBoolean("played_" + uriStr, false);
                     boolean isNew = !played && (nowSec - addedSec) < sevenDaysSec;
 
@@ -285,13 +435,10 @@ public class MainActivity extends AppCompatActivity {
 
     private String formatDuration(long ms) {
         long sec = ms / 1000;
-        long m = sec / 60;
-        long s = sec % 60;
-        return String.format(Locale.getDefault(), "%02d:%02d", m, s);
+        return String.format(Locale.getDefault(), "%02d:%02d", sec / 60, sec % 60);
     }
 
     private String formatSize(long bytes) {
-        double mb = bytes / (1024.0 * 1024.0);
-        return String.format(Locale.getDefault(), "%.1f MB", mb);
+        return String.format(Locale.getDefault(), "%.1f MB", bytes / (1024.0 * 1024.0));
     }
 }

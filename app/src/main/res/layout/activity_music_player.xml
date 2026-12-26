@@ -33,6 +33,20 @@
             android:textStyle="bold" />
     </LinearLayout>
 
+    <TextView
+        android:id="@+id/tvPlayMode"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="10dp"
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="4dp"
+        android:background="@color/surface_card"
+        android:text="LOOP ALL"
+        android:textColor="@color/accent_purple_light"
+        android:textSize="11sp"
+        android:textStyle="bold" />
+
     <View android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
 
     <FrameLayout
@@ -73,8 +87,8 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center"
-        android:layout_marginTop="28dp"
-        android:layout_marginBottom="20dp">
+        android:layout_marginTop="24dp"
+        android:layout_marginBottom="18dp">
 
         <ImageButton
             android:id="@+id/btnRepeat"
@@ -82,7 +96,7 @@
             android:layout_height="44dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@drawable/ic_repeat"
-            android:contentDescription="Repeat" />
+            android:contentDescription="Mode" />
 
         <ImageButton
             android:id="@+id/btnMusicPrev"

@@ -43,9 +43,17 @@
             android:textAllCaps="false"
             android:backgroundTint="@color/surface_card"
             android:textColor="@color/accent_purple_light" />
+
+        <ImageButton
+            android:id="@+id/btnMoreMenu"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_more_vert"
+            android:visibility="gone"
+            android:contentDescription="More" />
     </LinearLayout>
 
-    <!-- Recently Played Resume Card (Videos only) -->
     <LinearLayout
         android:id="@+id/cardRecent"
         android:layout_width="match_parent"
