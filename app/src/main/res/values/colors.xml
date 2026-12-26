@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg_dark">#0D0A14</color>
-    <color name="surface_dark">#1A1426</color>
-    <color name="purple_primary">#9D4EDD</color>
-    <color name="purple_accent">#C77DFF</color>
-    <color name="text_primary">#F5F0FF</color>
-    <color name="text_secondary">#A69BB8</color>
+    <color name="oled_black">#000000</color>
+    <color name="surface_dark">#121216</color>
+    <color name="surface_card">#1A1A22</color>
+    <color name="accent_purple">#7C4DFF</color>
+    <color name="accent_purple_light">#B388FF</color>
+    <color name="text_primary">#FFFFFF</color>
+    <color name="text_secondary">#9E9EA7</color>
+    <color name="divider_dark">#24242E</color>
+    <color name="icon_bg">#0A0A0F</color>
 </resources>
