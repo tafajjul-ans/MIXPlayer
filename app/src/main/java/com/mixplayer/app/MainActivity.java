@@ -47,7 +47,9 @@ public class MainActivity extends AppCompatActivity {
 
     private RecyclerView recyclerView;
     private TextView tvHeader, tvRecentTitle;
-    private LinearLayout cardRecent;
+    private LinearLayout cardRecent, miniPlayer;
+    private TextView tvMiniTitle;
+    private ImageButton btnMiniPlayPause;
     private ImageButton btnBackFolder, btnMoreMenu;
     private Button btnPrivacy;
     private EditText etSearch;
@@ -69,6 +71,25 @@ public class MainActivity extends AppCompatActivity {
         tvHeader = findViewById(R.id.tvHeader);
         tvRecentTitle = findViewById(R.id.tvRecentTitle);
         cardRecent = findViewById(R.id.cardRecent);
+        miniPlayer = findViewById(R.id.miniPlayer);
+        tvMiniTitle = findViewById(R.id.tvMiniTitle);
+        btnMiniPlayPause = findViewById(R.id.btnMiniPlayPause);
+        findViewById(R.id.btnMiniClose).setOnClickListener(v -> {
+            if (BgPlayerService.sharedPlayer != null) {
+                BgPlayerService.sharedPlayer.pause();
+                BgPlayerService.currentTitle = "";
+            }
+            miniPlayer.setVisibility(View.GONE);
+        });
+        btnMiniPlayPause.setOnClickListener(v -> {
+            if (BgPlayerService.sharedPlayer != null) {
+                if (BgPlayerService.sharedPlayer.isPlaying()) BgPlayerService.sharedPlayer.pause();
+                else BgPlayerService.sharedPlayer.play();
+                updateMiniPlayer();
+            }
+        });
+        findViewById(R.id.btnMiniQueue).setOnClickListener(v ->
+            startActivity(new Intent(this, MusicPlayerActivity.class)));
         btnBackFolder = findViewById(R.id.btnBackFolder);
         btnMoreMenu = findViewById(R.id.btnMoreMenu);
         btnPrivacy = findViewById(R.id.btnPrivacy);
@@ -285,6 +306,7 @@ public class MainActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         updateRecentCard();
+        updateMiniPlayer();
         if (!allFiles.isEmpty() && !selectionMode) loadAllMedia();
     }
 
@@ -397,6 +419,7 @@ public class MainActivity extends AppCompatActivity {
     private void renderList() {
         displayList.clear();
         updateRecentCard();
+        updateMiniPlayer();
         String query = etSearch.getText().toString().trim().toLowerCase(Locale.getDefault());
 
         if (currentFolder == null) {
@@ -469,6 +492,17 @@ public class MainActivity extends AppCompatActivity {
             }
             exitSelectionMode();
             loadAllMedia();
+        }
+    }
+
+
+    private void updateMiniPlayer() {
+        if (BgPlayerService.sharedPlayer != null && !BgPlayerService.currentTitle.isEmpty()) {
+            miniPlayer.setVisibility(View.VISIBLE);
+            tvMiniTitle.setText(BgPlayerService.currentTitle);
+            btnMiniPlayPause.setImageResource(BgPlayerService.sharedPlayer.isPlaying() ? R.drawable.ic_pause : R.drawable.ic_play);
+        } else {
+            miniPlayer.setVisibility(View.GONE);
         }
     }
 

@@ -46,6 +46,9 @@ public class PlayerActivity extends AppCompatActivity {
     private boolean isLocked = false;
     private boolean controlsVisible = false;
     private boolean handedToBg = false;
+    private boolean isSpeedHolding = false;
+    private float baseSpeed = 1.0f;
+
     private int resizeIndex = 0;
     private final int[] resizeModes = {
             AspectRatioFrameLayout.RESIZE_MODE_FIT,
@@ -65,6 +68,11 @@ public class PlayerActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setContentView(R.layout.activity_player);
+
+        // FIX: Stop any background audio so it never clashes with video audio
+        if (BgPlayerService.sharedPlayer != null && BgPlayerService.sharedPlayer.isPlaying()) {
+            BgPlayerService.sharedPlayer.pause();
+        }
 
         prefs = getSharedPreferences("mix_prefs", MODE_PRIVATE);
         playerView = findViewById(R.id.playerView);
@@ -109,7 +117,6 @@ public class PlayerActivity extends AppCompatActivity {
         findViewById(R.id.btnSpeed).setOnClickListener(v -> showSpeedDialog());
         findViewById(R.id.btnLock).setOnClickListener(v -> setLocked(true));
         btnUnlock.setOnClickListener(v -> setLocked(false));
-
         findViewById(R.id.btnBgPlay).setOnClickListener(v -> switchToBackgroundAudio());
 
         findViewById(R.id.btnAspect).setOnClickListener(v -> {
@@ -164,6 +171,16 @@ public class PlayerActivity extends AppCompatActivity {
                 }
                 return true;
             }
+
+            @Override
+            public void onLongPress(MotionEvent e) {
+                if (isLocked || player == null) return;
+                isSpeedHolding = true;
+                player.setPlaybackSpeed(2.0f);
+                tvHint.setText(">> 2x Speed");
+                tvHint.setVisibility(View.VISIBLE);
+                handler.removeCallbacks(hideHint);
+            }
         });
 
         playerView.setOnTouchListener((v, event) -> {
@@ -174,15 +191,22 @@ public class PlayerActivity extends AppCompatActivity {
                     startY = event.getY();
                     return true;
                 case MotionEvent.ACTION_MOVE:
-                    float dy = startY - event.getY();
-                    if (Math.abs(dy) > 35) {
-                        startY = event.getY();
-                        if (event.getX() < v.getWidth() / 2f) {
-                            adjustBrightness(dy > 0 ? 0.05f : -0.05f);
-                        } else {
-                            adjustVolume(dy > 0);
+                    if (!isSpeedHolding) {
+                        float dy = startY - event.getY();
+                        if (Math.abs(dy) > 35) {
+                            startY = event.getY();
+                            if (event.getX() < v.getWidth() / 2f) adjustBrightness(dy > 0 ? 0.05f : -0.05f);
+                            else adjustVolume(dy > 0);
+                            return true;
                         }
-                        return true;
+                    }
+                    break;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    if (isSpeedHolding) {
+                        isSpeedHolding = false;
+                        if (player != null) player.setPlaybackSpeed(baseSpeed);
+                        tvHint.setVisibility(View.GONE);
                     }
                     break;
             }
@@ -278,7 +302,8 @@ public class PlayerActivity extends AppCompatActivity {
         new AlertDialog.Builder(this)
                 .setTitle("Playback Speed")
                 .setItems(labels, (d, which) -> {
-                    player.setPlaybackSpeed(speeds[which]);
+                    baseSpeed = speeds[which];
+                    player.setPlaybackSpeed(baseSpeed);
                     showHint("Speed: " + labels[which]);
                 }).show();
     }
