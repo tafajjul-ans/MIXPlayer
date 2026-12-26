@@ -1,35 +1,48 @@
 package com.mixplayer.app;
 
 import android.content.Intent;
+import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Environment;
 import android.text.InputType;
+import android.view.View;
 import android.widget.ArrayAdapter;
+import android.widget.Button;
 import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public class PrivateVaultActivity extends AppCompatActivity {
+    private File[] files;
+    private final Set<Integer> selected = new HashSet<>();
+    private Button btnAction;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         String savedPin = getSharedPreferences("mix_prefs", MODE_PRIVATE).getString("vault_pin", null);
-        showPinDialog(savedPin == null, savedPin);
+        showPinDialog(savedPin == null, savedPin, this::showVaultFiles);
     }
 
-    private void showPinDialog(boolean isSetup, String expectedPin) {
+    private void showPinDialog(boolean isSetup, String expectedPin, Runnable onSuccess) {
         EditText input = new EditText(this);
         input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         input.setHint(isSetup ? "Set 4-digit PIN" : "Enter PIN");
 
         new AlertDialog.Builder(this)
-                .setTitle(isSetup ? "Create Private Vault PIN" : "Unlock Private Vault")
+                .setTitle(isSetup ? "Create Private Vault PIN" : "Enter Private PIN")
                 .setView(input)
                 .setCancelable(false)
                 .setPositiveButton("OK", (d, w) -> {
@@ -41,9 +54,9 @@ public class PrivateVaultActivity extends AppCompatActivity {
                             return;
                         }
                         getSharedPreferences("mix_prefs", MODE_PRIVATE).edit().putString("vault_pin", entered).apply();
-                        showVaultFiles();
+                        onSuccess.run();
                     } else if (entered.equals(expectedPin)) {
-                        showVaultFiles();
+                        onSuccess.run();
                     } else {
                         Toast.makeText(this, "Wrong PIN", Toast.LENGTH_SHORT).show();
                         finish();
@@ -54,9 +67,10 @@ public class PrivateVaultActivity extends AppCompatActivity {
     }
 
     private void showVaultFiles() {
+        selected.clear();
         File vaultDir = new File(getFilesDir(), "vault");
         if (!vaultDir.exists()) vaultDir.mkdirs();
-        File[] files = vaultDir.listFiles();
+        files = vaultDir.listFiles();
 
         if (files == null || files.length == 0) {
             TextView tv = new TextView(this);
@@ -64,18 +78,33 @@ public class PrivateVaultActivity extends AppCompatActivity {
             tv.setTextColor(0xFFFFFFFF);
             tv.setTextSize(15f);
             tv.setPadding(48, 80, 48, 48);
-            tv.setText("Private Vault khali hai.\n\nVideos ya Music list me kisi file par long-press karein → upar 3-dot (⋮) → Move to Private.");
+            tv.setText("Private Vault khali hai.\n\nVideos ya Music list me long-press → ⋮ → Move to Private.");
             setContentView(tv);
             return;
         }
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(0xFF000000);
+
+        btnAction = new Button(this);
+        btnAction.setVisibility(View.GONE);
+        btnAction.setText("Actions");
+        btnAction.setOnClickListener(v -> showVaultActionMenu());
+        root.addView(btnAction);
 
         List<String> names = new ArrayList<>();
         for (File f : files) names.add(f.getName());
 
         ListView lv = new ListView(this);
-        lv.setBackgroundColor(0xFF000000);
-        lv.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, names));
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, names);
+        lv.setAdapter(adapter);
+
         lv.setOnItemClickListener((parent, view, pos, id) -> {
+            if (!selected.isEmpty()) {
+                toggleSelect(pos, names, adapter);
+                return;
+            }
             File f = files[pos];
             boolean isAudio = f.getName().startsWith("A_");
             Intent i = new Intent(this, isAudio ? MusicPlayerActivity.class : PlayerActivity.class);
@@ -83,6 +112,71 @@ public class PrivateVaultActivity extends AppCompatActivity {
             i.putExtra("title", f.getName());
             startActivity(i);
         });
-        setContentView(lv);
+
+        lv.setOnItemLongClickListener((parent, view, pos, id) -> {
+            toggleSelect(pos, names, adapter);
+            return true;
+        });
+
+        root.addView(lv);
+        setContentView(root);
+    }
+
+    private void toggleSelect(int pos, List<String> names, ArrayAdapter<String> adapter) {
+        if (selected.contains(pos)) selected.remove(pos);
+        else selected.add(pos);
+        for (int i = 0; i < files.length; i++) {
+            names.set(i, (selected.contains(i) ? "✓  " : "") + files[i].getName());
+        }
+        adapter.notifyDataSetChanged();
+        if (selected.isEmpty()) {
+            btnAction.setVisibility(View.GONE);
+        } else {
+            btnAction.setVisibility(View.VISIBLE);
+            btnAction.setText(selected.size() + " selected  •  Unhide / Delete");
+        }
+    }
+
+    private void showVaultActionMenu() {
+        String[] opts = {"Unhide (Restore to Download)", "Delete Permanently"};
+        new AlertDialog.Builder(this)
+                .setTitle("Private Vault Actions")
+                .setItems(opts, (d, which) -> {
+                    String savedPin = getSharedPreferences("mix_prefs", MODE_PRIVATE).getString("vault_pin", "");
+                    showPinDialog(false, savedPin, () -> {
+                        if (which == 0) unhideSelected();
+                        else deleteSelected();
+                    });
+                }).show();
+    }
+
+    private void unhideSelected() {
+        File outDir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "MIXPlayer_Restored");
+        if (!outDir.exists()) outDir.mkdirs();
+        int ok = 0;
+        for (int idx : selected) {
+            File src = files[idx];
+            File dst = new File(outDir, src.getName());
+            try (FileInputStream in = new FileInputStream(src);
+                 FileOutputStream out = new FileOutputStream(dst)) {
+                byte[] buf = new byte[8192];
+                int len;
+                while ((len = in.read(buf)) > 0) out.write(buf, 0, len);
+                src.delete();
+                MediaScannerConnection.scanFile(this, new String[]{dst.getAbsolutePath()}, null, null);
+                ok++;
+            } catch (Exception ignored) {}
+        }
+        Toast.makeText(this, ok + " file(s) restored to Downloads/MIXPlayer_Restored", Toast.LENGTH_LONG).show();
+        showVaultFiles();
+    }
+
+    private void deleteSelected() {
+        int ok = 0;
+        for (int idx : selected) {
+            if (files[idx].delete()) ok++;
+        }
+        Toast.makeText(this, ok + " file(s) deleted", Toast.LENGTH_SHORT).show();
+        showVaultFiles();
     }
 }

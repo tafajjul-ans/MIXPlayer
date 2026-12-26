@@ -1,6 +1,8 @@
 package com.mixplayer.app;
 
+import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -8,6 +10,7 @@ import android.widget.ImageButton;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.Player;
@@ -26,14 +29,14 @@ public class MusicPlayerActivity extends AppCompatActivity {
 
     private ExoPlayer player;
     private SeekBar seekBar;
-    private TextView tvTitle, tvCur, tvTot, tvPlayMode;
-    private ImageButton btnPlayPause;
+    private TextView tvTitle, tvCur, tvTot;
+    private ImageButton btnPlayPause, btnRepeat;
 
-    private ArrayList<String> uris = new ArrayList<>();
-    private ArrayList<String> titles = new ArrayList<>();
-    private int currentIndex = 0;
-    private int playMode = MODE_LOOP_ALL;
-    private final Set<Integer> playedInShuffle = new HashSet<>();
+    private static ArrayList<String> uris = new ArrayList<>();
+    private static ArrayList<String> titles = new ArrayList<>();
+    private static int currentIndex = 0;
+    private static int playMode = MODE_LOOP_ALL;
+    private static final Set<Integer> playedInShuffle = new HashSet<>();
     private final Random random = new Random();
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -47,6 +50,7 @@ public class MusicPlayerActivity extends AppCompatActivity {
                 seekBar.setProgress((int) cur);
                 tvCur.setText(fmt(cur));
                 tvTot.setText(fmt(tot));
+                btnPlayPause.setImageResource(player.isPlaying() ? R.drawable.ic_pause : R.drawable.ic_play);
             }
             handler.postDelayed(this, 500);
         }
@@ -58,28 +62,13 @@ public class MusicPlayerActivity extends AppCompatActivity {
         setContentView(R.layout.activity_music_player);
 
         tvTitle = findViewById(R.id.tvMusicTitle);
-        tvPlayMode = findViewById(R.id.tvPlayMode);
         seekBar = findViewById(R.id.seekMusic);
         tvCur = findViewById(R.id.tvCurTime);
         tvTot = findViewById(R.id.tvTotTime);
         btnPlayPause = findViewById(R.id.btnMusicPlayPause);
+        btnRepeat = findViewById(R.id.btnRepeat);
 
-        ArrayList<String> inUris = getIntent().getStringArrayListExtra("uris");
-        ArrayList<String> inTitles = getIntent().getStringArrayListExtra("titles");
-        if (inUris != null && !inUris.isEmpty()) {
-            uris = inUris;
-            titles = (inTitles != null && inTitles.size() == inUris.size()) ? inTitles : inUris;
-            currentIndex = getIntent().getIntExtra("index", 0);
-        } else {
-            String singleUri = getIntent().getStringExtra("uri");
-            String singleTitle = getIntent().getStringExtra("title");
-            if (singleUri != null) {
-                uris.add(singleUri);
-                titles.add(singleTitle != null ? singleTitle : "Track");
-            }
-        }
-
-        player = new ExoPlayer.Builder(this).build();
+        player = BgPlayerService.getOrCreate(this);
         player.addListener(new Player.Listener() {
             @Override
             public void onPlaybackStateChanged(int state) {
@@ -87,19 +76,48 @@ public class MusicPlayerActivity extends AppCompatActivity {
             }
         });
 
+        ArrayList<String> inUris = getIntent().getStringArrayListExtra("uris");
+        ArrayList<String> inTitles = getIntent().getStringArrayListExtra("titles");
+        if (inUris != null && !inUris.isEmpty()) {
+            uris = inUris;
+            titles = (inTitles != null && inTitles.size() == inUris.size()) ? inTitles : inUris;
+            currentIndex = getIntent().getIntExtra("index", 0);
+            playAtIndex(currentIndex);
+        } else {
+            String singleUri = getIntent().getStringExtra("uri");
+            String singleTitle = getIntent().getStringExtra("title");
+            if (singleUri != null) {
+                uris = new ArrayList<>();
+                titles = new ArrayList<>();
+                uris.add(singleUri);
+                titles.add(singleTitle != null ? singleTitle : "Track");
+                currentIndex = 0;
+                playAtIndex(0);
+            } else if (!titles.isEmpty()) {
+                tvTitle.setText(titles.get(currentIndex));
+            }
+        }
+
+        updateModeIcon();
+
         findViewById(R.id.btnMusicBack).setOnClickListener(v -> finish());
         findViewById(R.id.btnMusicPrev).setOnClickListener(v -> playPrev());
         findViewById(R.id.btnMusicNext).setOnClickListener(v -> playNextAuto());
-        findViewById(R.id.btnRepeat).setOnClickListener(v -> cyclePlayMode());
+        btnRepeat.setOnClickListener(v -> {
+            playMode = (playMode + 1) % 3;
+            if (playMode == MODE_SHUFFLE) {
+                playedInShuffle.clear();
+                playedInShuffle.add(currentIndex);
+            }
+            updateModeIcon();
+        });
+
+        findViewById(R.id.btnQueue).setOnClickListener(v -> showQueueDialog());
 
         btnPlayPause.setOnClickListener(v -> {
-            if (player.isPlaying()) {
-                player.pause();
-                btnPlayPause.setImageResource(R.drawable.ic_play);
-            } else {
-                player.play();
-                btnPlayPause.setImageResource(R.drawable.ic_pause);
-            }
+            if (player.isPlaying()) player.pause();
+            else player.play();
+            btnPlayPause.setImageResource(player.isPlaying() ? R.drawable.ic_pause : R.drawable.ic_play);
         });
 
         seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -110,35 +128,48 @@ public class MusicPlayerActivity extends AppCompatActivity {
             @Override public void onStopTrackingTouch(SeekBar sb) {}
         });
 
-        playAtIndex(currentIndex);
         handler.post(updater);
     }
 
-    private void cyclePlayMode() {
-        playMode = (playMode + 1) % 3;
+    private void updateModeIcon() {
         if (playMode == MODE_LOOP_ALL) {
-            tvPlayMode.setText("LOOP ALL");
-            Toast.makeText(this, "Mode: Loop All (Folder)", Toast.LENGTH_SHORT).show();
+            btnRepeat.setImageResource(R.drawable.ic_repeat);
+            Toast.makeText(this, "Loop All (Folder)", Toast.LENGTH_SHORT).show();
         } else if (playMode == MODE_LOOP_ONE) {
-            tvPlayMode.setText("LOOP ONE");
-            Toast.makeText(this, "Mode: Loop One Song", Toast.LENGTH_SHORT).show();
+            btnRepeat.setImageResource(R.drawable.ic_repeat_one);
+            Toast.makeText(this, "Loop One Song", Toast.LENGTH_SHORT).show();
         } else {
-            playedInShuffle.clear();
-            playedInShuffle.add(currentIndex);
-            tvPlayMode.setText("SHUFFLE");
-            Toast.makeText(this, "Mode: Random (Unplayed)", Toast.LENGTH_SHORT).show();
+            btnRepeat.setImageResource(R.drawable.ic_shuffle);
+            Toast.makeText(this, "Shuffle (Unplayed Random)", Toast.LENGTH_SHORT).show();
         }
+    }
+
+    private void showQueueDialog() {
+        if (titles.isEmpty()) return;
+        String[] list = new String[titles.size()];
+        for (int i = 0; i < titles.size(); i++) {
+            list[i] = (i == currentIndex ? "▶  " : "     ") + titles.get(i);
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Up Next / Queue (" + titles.size() + ")")
+                .setItems(list, (d, which) -> playAtIndex(which))
+                .show();
     }
 
     private void playAtIndex(int idx) {
         if (uris.isEmpty()) return;
         currentIndex = ((idx % uris.size()) + uris.size()) % uris.size();
         playedInShuffle.add(currentIndex);
-        tvTitle.setText(titles.get(currentIndex));
+        String t = titles.get(currentIndex);
+        tvTitle.setText(t);
+        BgPlayerService.currentTitle = t;
         player.setMediaItem(MediaItem.fromUri(Uri.parse(uris.get(currentIndex))));
         player.prepare();
         player.play();
-        btnPlayPause.setImageResource(R.drawable.ic_pause);
+
+        Intent svc = new Intent(this, BgPlayerService.class);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(svc);
+        else startService(svc);
     }
 
     private void playNextAuto() {
@@ -151,19 +182,15 @@ public class MusicPlayerActivity extends AppCompatActivity {
             for (int i = 0; i < uris.size(); i++) {
                 if (!playedInShuffle.contains(i)) unplayed.add(i);
             }
-            int nextIdx = unplayed.isEmpty() ? 0 : unplayed.get(random.nextInt(unplayed.size()));
-            playAtIndex(nextIdx);
+            playAtIndex(unplayed.isEmpty() ? 0 : unplayed.get(random.nextInt(unplayed.size())));
         } else {
             playAtIndex(currentIndex + 1);
         }
     }
 
     private void playPrev() {
-        if (player.getCurrentPosition() > 3000) {
-            player.seekTo(0);
-        } else {
-            playAtIndex(currentIndex - 1);
-        }
+        if (player.getCurrentPosition() > 3000) player.seekTo(0);
+        else playAtIndex(currentIndex - 1);
     }
 
     private String fmt(long ms) {
@@ -174,7 +201,7 @@ public class MusicPlayerActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        // Do NOT release sharedPlayer here so music keeps playing in background!
         handler.removeCallbacks(updater);
-        if (player != null) { player.release(); player = null; }
     }
 }
