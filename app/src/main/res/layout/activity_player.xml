@@ -13,7 +13,6 @@
         app:show_timeout="4000"
         app:resize_mode="fit" />
 
-    <!-- Pro Top Control Bar -->
     <LinearLayout
         android:id="@+id/topBar"
         android:layout_width="match_parent"
@@ -76,7 +75,6 @@
             android:contentDescription="Speed" />
     </LinearLayout>
 
-    <!-- Floating Side Pro Controls (Lock / Aspect / Rotate) -->
     <LinearLayout
         android:id="@+id/sideControls"
         android:layout_width="wrap_content"
@@ -86,6 +84,14 @@
         android:orientation="vertical"
         android:background="#88121216"
         android:padding="4dp">
+
+        <ImageButton
+            android:id="@+id/btnBgPlay"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_bg_play"
+            android:contentDescription="Background Audio" />
 
         <ImageButton
             android:id="@+id/btnLock"
@@ -112,7 +118,6 @@
             android:contentDescription="Rotate" />
     </LinearLayout>
 
-    <!-- Unlock button when screen is locked -->
     <ImageButton
         android:id="@+id/btnUnlock"
         android:layout_width="48dp"
@@ -124,7 +129,6 @@
         android:visibility="gone"
         android:contentDescription="Unlock" />
 
-    <!-- Center Gesture / Status Hint -->
     <TextView
         android:id="@+id/tvGestureHint"
         android:layout_width="wrap_content"
@@ -137,5 +141,4 @@
         android:textSize="16sp"
         android:textStyle="bold"
         android:visibility="gone" />
-
 </FrameLayout>

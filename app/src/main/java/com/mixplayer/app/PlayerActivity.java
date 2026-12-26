@@ -1,10 +1,12 @@
 package com.mixplayer.app;
 
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.media.AudioManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -15,6 +17,7 @@ import android.view.WindowManager;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.media3.common.C;
@@ -39,8 +42,10 @@ public class PlayerActivity extends AppCompatActivity {
     private SharedPreferences prefs;
 
     private String uriStr;
+    private String videoTitle = "";
     private boolean isLocked = false;
     private boolean controlsVisible = false;
+    private boolean handedToBg = false;
     private int resizeIndex = 0;
     private final int[] resizeModes = {
             AspectRatioFrameLayout.RESIZE_MODE_FIT,
@@ -72,19 +77,19 @@ public class PlayerActivity extends AppCompatActivity {
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
 
         uriStr = getIntent().getStringExtra("uri");
-        String title = getIntent().getStringExtra("title");
-        if (title != null) tvTitle.setText(title);
+        videoTitle = getIntent().getStringExtra("title");
+        if (videoTitle == null) videoTitle = "Video";
+        tvTitle.setText(videoTitle);
 
         if (uriStr != null) {
             prefs.edit()
                     .putString("last_video_uri", uriStr)
-                    .putString("last_video_title", title == null ? "" : title)
+                    .putString("last_video_title", videoTitle)
                     .apply();
         }
 
         player = new ExoPlayer.Builder(this).build();
         playerView.setPlayer(player);
-        // Hide default controls initially so double-tap keeps screen clean
         playerView.setUseController(false);
         topBar.setVisibility(View.GONE);
         sideControls.setVisibility(View.GONE);
@@ -104,6 +109,8 @@ public class PlayerActivity extends AppCompatActivity {
         findViewById(R.id.btnSpeed).setOnClickListener(v -> showSpeedDialog());
         findViewById(R.id.btnLock).setOnClickListener(v -> setLocked(true));
         btnUnlock.setOnClickListener(v -> setLocked(false));
+
+        findViewById(R.id.btnBgPlay).setOnClickListener(v -> switchToBackgroundAudio());
 
         findViewById(R.id.btnAspect).setOnClickListener(v -> {
             resizeIndex = (resizeIndex + 1) % resizeModes.length;
@@ -181,6 +188,27 @@ public class PlayerActivity extends AppCompatActivity {
             }
             return true;
         });
+    }
+
+    private void switchToBackgroundAudio() {
+        if (uriStr == null || player == null) return;
+        long pos = player.getCurrentPosition();
+        handedToBg = true;
+        saveProgress();
+
+        ExoPlayer bg = BgPlayerService.getOrCreate(this);
+        BgPlayerService.currentTitle = videoTitle + " (BG)";
+        bg.setMediaItem(MediaItem.fromUri(Uri.parse(uriStr)));
+        bg.prepare();
+        bg.seekTo(pos);
+        bg.play();
+
+        Intent svc = new Intent(this, BgPlayerService.class);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(svc);
+        else startService(svc);
+
+        Toast.makeText(this, "Playing in background audio", Toast.LENGTH_SHORT).show();
+        finish();
     }
 
     private void setLocked(boolean lock) {
@@ -283,25 +311,24 @@ public class PlayerActivity extends AppCompatActivity {
         if (player != null && uriStr != null) {
             long pos = player.getCurrentPosition();
             long dur = player.getDuration();
-            if (dur > 0 && pos >= dur - 3000) {
-                prefs.edit().remove("pos_" + uriStr).apply();
-            } else {
-                prefs.edit().putLong("pos_" + uriStr, pos).apply();
-            }
+            if (dur > 0 && pos >= dur - 3000) prefs.edit().remove("pos_" + uriStr).apply();
+            else prefs.edit().putLong("pos_" + uriStr, pos).apply();
         }
     }
 
     @Override
     protected void onPause() {
         super.onPause();
-        saveProgress();
-        if (player != null) player.pause();
+        if (!handedToBg) {
+            saveProgress();
+            if (player != null) player.pause();
+        }
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        saveProgress();
+        if (!handedToBg) saveProgress();
         if (player != null) { player.release(); player = null; }
     }
 }

@@ -6,6 +6,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.app.PendingIntent;
+import android.content.IntentSender;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -40,6 +42,7 @@ import java.util.Map;
 
 public class MainActivity extends AppCompatActivity {
     private static final int REQ_PERM = 101;
+    private static final int REQ_DELETE = 202;
     private static final String PREFS = "mix_prefs";
 
     private RecyclerView recyclerView;
@@ -256,13 +259,12 @@ public class MainActivity extends AppCompatActivity {
                     int len;
                     while ((len = in.read(buf)) > 0) out.write(buf, 0, len);
                 }
-                getContentResolver().delete(uri, null, null);
                 moved++;
             } catch (Exception ignored) {}
         }
-        Toast.makeText(this, moved + " file(s) moved to Private Vault", Toast.LENGTH_SHORT).show();
-        exitSelectionMode();
-        loadAllMedia();
+        List<Uri> toDelete = new ArrayList<>();
+        for (String s : adapter.selectedUris) toDelete.add(Uri.parse(s));
+        requestSystemDelete(toDelete, moved + " file(s) copied to Private. Allow delete to hide from Gallery.");
     }
 
     private void confirmDeleteSelected() {
@@ -271,15 +273,9 @@ public class MainActivity extends AppCompatActivity {
                 .setTitle("Delete " + count + " file(s)?")
                 .setMessage("Ye files permanently delete ho jayengi.")
                 .setPositiveButton("Delete", (d, w) -> {
-                    int deleted = 0;
-                    for (String uriStr : new ArrayList<>(adapter.selectedUris)) {
-                        try {
-                            deleted += getContentResolver().delete(Uri.parse(uriStr), null, null);
-                        } catch (Exception ignored) {}
-                    }
-                    Toast.makeText(this, deleted + " file(s) deleted", Toast.LENGTH_SHORT).show();
-                    exitSelectionMode();
-                    loadAllMedia();
+                    List<Uri> toDelete = new ArrayList<>();
+                    for (String s : adapter.selectedUris) toDelete.add(Uri.parse(s));
+                    requestSystemDelete(toDelete, "Deleting selected files...");
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
