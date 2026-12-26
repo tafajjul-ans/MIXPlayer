@@ -437,4 +437,39 @@ public class MainActivity extends AppCompatActivity {
     private String formatSize(long bytes) {
         return String.format(Locale.getDefault(), "%.1f MB", bytes / (1024.0 * 1024.0));
     }
+
+    private void requestSystemDelete(List<Uri> uris, String msg) {
+        if (uris.isEmpty()) return;
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                PendingIntent pi = MediaStore.createDeleteRequest(getContentResolver(), uris);
+                startIntentSenderForResult(pi.getIntentSender(), REQ_DELETE, null, 0, 0, 0);
+                return;
+            } catch (IntentSender.SendIntentException e) {
+                Toast.makeText(this, "Delete popup error: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+            }
+        } else {
+            for (Uri u : uris) {
+                try { getContentResolver().delete(u, null, null); } catch (Exception ignored) {}
+            }
+        }
+        exitSelectionMode();
+        loadAllMedia();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_DELETE) {
+            if (resultCode == RESULT_OK) {
+                Toast.makeText(this, "Done! Original file(s) removed from Gallery.", Toast.LENGTH_SHORT).show();
+            } else {
+                Toast.makeText(this, "Delete cancelled — original file Gallery me hai.", Toast.LENGTH_SHORT).show();
+            }
+            exitSelectionMode();
+            loadAllMedia();
+        }
+    }
+
 }
