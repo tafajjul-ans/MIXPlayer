@@ -175,10 +175,36 @@ public class MusicPlayerActivity extends AppCompatActivity {
         lv.setAdapter(qAdapter);
         lv.setSelection(Math.max(0, currentIndex - 2));
 
-        AlertDialog dlg = new AlertDialog.Builder(this)
-                .setTitle("Up Next · " + titles.size() + " tracks")
-                .setView(lv)
-                .create();
+        android.widget.LinearLayout container = new android.widget.LinearLayout(this);
+        container.setOrientation(android.widget.LinearLayout.VERTICAL);
+        container.setBackgroundColor(0xFF121216);
+
+        android.widget.LinearLayout header = new android.widget.LinearLayout(this);
+        header.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        header.setPadding(40, 28, 20, 24);
+
+        TextView hTitle = new TextView(this);
+        hTitle.setText("Up Next · " + titles.size() + " tracks");
+        hTitle.setTextColor(0xFFFFFFFF);
+        hTitle.setTextSize(16f);
+        hTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        header.addView(hTitle, new android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        android.widget.ImageButton btnCloseQ = new android.widget.ImageButton(this);
+        btnCloseQ.setImageResource(R.drawable.ic_close);
+        btnCloseQ.setBackgroundColor(0x00000000);
+        btnCloseQ.setPadding(16, 16, 16, 16);
+        header.addView(btnCloseQ);
+
+        container.addView(header);
+        android.view.View div = new android.view.View(this);
+        div.setBackgroundColor(0xFF24242E);
+        container.addView(div, new android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, 2));
+        container.addView(lv);
+
+        AlertDialog dlg = new AlertDialog.Builder(this).setView(container).create();
+        btnCloseQ.setOnClickListener(x -> dlg.dismiss());
         lv.setOnItemClickListener((p, v, pos, id) -> {
             playAtIndex(pos);
             dlg.dismiss();
@@ -269,10 +295,36 @@ public class MusicPlayerActivity extends AppCompatActivity {
         lv.setAdapter(qAdapter);
         lv.setSelection(Math.max(0, currentIndex - 2));
 
-        AlertDialog dlg = new AlertDialog.Builder(act)
-                .setTitle("Up Next · " + titles.size() + " tracks")
-                .setView(lv)
-                .create();
+        android.widget.LinearLayout container = new android.widget.LinearLayout(act);
+        container.setOrientation(android.widget.LinearLayout.VERTICAL);
+        container.setBackgroundColor(0xFF121216);
+
+        android.widget.LinearLayout header = new android.widget.LinearLayout(act);
+        header.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        header.setPadding(40, 28, 20, 24);
+
+        TextView hTitle = new TextView(act);
+        hTitle.setText("Up Next · " + titles.size() + " tracks");
+        hTitle.setTextColor(0xFFFFFFFF);
+        hTitle.setTextSize(16f);
+        hTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        header.addView(hTitle, new android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        android.widget.ImageButton btnCloseQ = new android.widget.ImageButton(act);
+        btnCloseQ.setImageResource(R.drawable.ic_close);
+        btnCloseQ.setBackgroundColor(0x00000000);
+        btnCloseQ.setPadding(16, 16, 16, 16);
+        header.addView(btnCloseQ);
+
+        container.addView(header);
+        android.view.View div = new android.view.View(act);
+        div.setBackgroundColor(0xFF24242E);
+        container.addView(div, new android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, 2));
+        container.addView(lv);
+
+        AlertDialog dlg = new AlertDialog.Builder(act).setView(container).create();
+        btnCloseQ.setOnClickListener(x -> dlg.dismiss());
         lv.setOnItemClickListener((p, v, pos, id) -> {
             currentIndex = pos;
             playedInShuffle.add(currentIndex);
