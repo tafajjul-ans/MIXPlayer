@@ -3,6 +3,7 @@ package com.mixplayer.app;
 import android.Manifest;
 import android.content.ContentUris;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.net.Uri;
@@ -14,6 +15,7 @@ import android.text.TextWatcher;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.ImageButton;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.annotation.NonNull;
@@ -32,8 +34,11 @@ import java.util.Map;
 
 public class MainActivity extends AppCompatActivity {
     private static final int REQ_PERM = 101;
+    private static final String PREFS = "mix_prefs";
+
     private RecyclerView recyclerView;
-    private TextView tvHeader;
+    private TextView tvHeader, tvRecentTitle;
+    private LinearLayout cardRecent;
     private ImageButton btnBackFolder;
     private EditText etSearch;
     private boolean showingVideos = true;
@@ -42,17 +47,35 @@ public class MainActivity extends AppCompatActivity {
     private final List<MediaItemModel> allFiles = new ArrayList<>();
     private final List<MediaItemModel> displayList = new ArrayList<>();
     private MediaAdapter adapter;
+    private SharedPreferences prefs;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+        prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
 
         tvHeader = findViewById(R.id.tvHeader);
+        tvRecentTitle = findViewById(R.id.tvRecentTitle);
+        cardRecent = findViewById(R.id.cardRecent);
         btnBackFolder = findViewById(R.id.btnBackFolder);
         etSearch = findViewById(R.id.etSearch);
         recyclerView = findViewById(R.id.recyclerView);
         BottomNavigationView bottomNav = findViewById(R.id.bottomNav);
+
+        findViewById(R.id.btnPrivacy).setOnClickListener(v ->
+                startActivity(new Intent(this, PrivateVaultActivity.class)));
+
+        cardRecent.setOnClickListener(v -> {
+            String uri = prefs.getString("last_video_uri", null);
+            String title = prefs.getString("last_video_title", "");
+            if (uri != null) {
+                Intent i = new Intent(this, PlayerActivity.class);
+                i.putExtra("uri", uri);
+                i.putExtra("title", title);
+                startActivity(i);
+            }
+        });
 
         recyclerView.setLayoutManager(new LinearLayoutManager(this));
         adapter = new MediaAdapter(displayList, item -> {
@@ -61,11 +84,19 @@ public class MainActivity extends AppCompatActivity {
                 etSearch.setText("");
                 renderList();
             } else {
-                Intent intent = new Intent(this, PlayerActivity.class);
-                intent.putExtra("uri", item.uri);
-                intent.putExtra("title", item.title);
-                intent.putExtra("isVideo", item.isVideo);
-                startActivity(intent);
+                // Mark as played so NEW badge disappears
+                prefs.edit().putBoolean("played_" + item.uri, true).apply();
+                if (item.isVideo) {
+                    Intent intent = new Intent(this, PlayerActivity.class);
+                    intent.putExtra("uri", item.uri);
+                    intent.putExtra("title", item.title);
+                    startActivity(intent);
+                } else {
+                    Intent intent = new Intent(this, MusicPlayerActivity.class);
+                    intent.putExtra("uri", item.uri);
+                    intent.putExtra("title", item.title);
+                    startActivity(intent);
+                }
             }
         });
         recyclerView.setAdapter(adapter);
@@ -100,6 +131,25 @@ public class MainActivity extends AppCompatActivity {
         });
 
         checkPermissionsAndLoad();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        updateRecentCard();
+        if (!allFiles.isEmpty()) loadAllMedia();
+    }
+
+    private void updateRecentCard() {
+        String lastUri = prefs.getString("last_video_uri", null);
+        String lastTitle = prefs.getString("last_video_title", "");
+        if (showingVideos && currentFolder == null && lastUri != null) {
+            long pos = prefs.getLong("pos_" + lastUri, 0);
+            cardRecent.setVisibility(View.VISIBLE);
+            tvRecentTitle.setText(lastTitle + (pos > 0 ? "  (" + formatDuration(pos) + ")" : ""));
+        } else {
+            cardRecent.setVisibility(View.GONE);
+        }
     }
 
     @Override
@@ -148,8 +198,12 @@ public class MainActivity extends AppCompatActivity {
                 MediaStore.MediaColumns.DISPLAY_NAME,
                 MediaStore.MediaColumns.DURATION,
                 MediaStore.MediaColumns.SIZE,
-                MediaStore.MediaColumns.DATA
+                MediaStore.MediaColumns.DATA,
+                MediaStore.MediaColumns.DATE_ADDED
         };
+
+        long nowSec = System.currentTimeMillis() / 1000L;
+        long sevenDaysSec = 7L * 24L * 3600L;
 
         try (Cursor c = getContentResolver().query(collection, proj, null, null,
                 MediaStore.MediaColumns.DATE_ADDED + " DESC")) {
@@ -159,6 +213,7 @@ public class MainActivity extends AppCompatActivity {
                 int durCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DURATION);
                 int sizeCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE);
                 int dataCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATA);
+                int dateCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_ADDED);
 
                 while (c.moveToNext()) {
                     long id = c.getLong(idCol);
@@ -166,14 +221,25 @@ public class MainActivity extends AppCompatActivity {
                     long durMs = c.getLong(durCol);
                     long sizeB = c.getLong(sizeCol);
                     String path = c.getString(dataCol);
+                    long addedSec = c.getLong(dateCol);
                     String folderName = "Internal";
                     if (path != null) {
                         File parent = new File(path).getParentFile();
                         if (parent != null) folderName = parent.getName();
                     }
                     Uri uri = ContentUris.withAppendedId(collection, id);
+                    String uriStr = uri.toString();
+                    boolean played = prefs.getBoolean("played_" + uriStr, false);
+                    boolean isNew = !played && (nowSec - addedSec) < sevenDaysSec;
+
                     String meta = formatDuration(durMs) + "  •  " + formatSize(sizeB);
-                    allFiles.add(new MediaItemModel(name, uri.toString(), meta, folderName, showingVideos, false));
+                    if (showingVideos) {
+                        long resumePos = prefs.getLong("pos_" + uriStr, 0);
+                        if (resumePos > 3000 && resumePos < durMs - 3000) {
+                            meta += "  •  RESUME " + formatDuration(resumePos);
+                        }
+                    }
+                    allFiles.add(new MediaItemModel(name, uriStr, meta, folderName, showingVideos, false, isNew));
                 }
             }
         } catch (Exception e) {
@@ -184,6 +250,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void renderList() {
         displayList.clear();
+        updateRecentCard();
         String query = etSearch.getText().toString().trim().toLowerCase(Locale.getDefault());
 
         if (currentFolder == null) {
@@ -191,13 +258,16 @@ public class MainActivity extends AppCompatActivity {
             tvHeader.setText(showingVideos ? "MIX Player · Videos" : "MIX Player · Music");
 
             Map<String, Integer> counts = new LinkedHashMap<>();
+            Map<String, Boolean> folderHasNew = new LinkedHashMap<>();
             for (MediaItemModel m : allFiles) {
                 counts.put(m.folder, counts.getOrDefault(m.folder, 0) + 1);
+                if (m.isNew) folderHasNew.put(m.folder, true);
             }
             for (Map.Entry<String, Integer> e : counts.entrySet()) {
                 if (query.isEmpty() || e.getKey().toLowerCase(Locale.getDefault()).contains(query)) {
                     String label = e.getValue() + (showingVideos ? " videos" : " tracks");
-                    displayList.add(new MediaItemModel(e.getKey(), "", label, e.getKey(), showingVideos, true));
+                    boolean hasNew = Boolean.TRUE.equals(folderHasNew.get(e.getKey()));
+                    displayList.add(new MediaItemModel(e.getKey(), "", label, e.getKey(), showingVideos, true, hasNew));
                 }
             }
         } else {

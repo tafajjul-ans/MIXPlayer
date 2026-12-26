@@ -1,6 +1,7 @@
 package com.mixplayer.app;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.media.AudioManager;
 import android.net.Uri;
@@ -35,8 +36,11 @@ public class PlayerActivity extends AppCompatActivity {
     private TextView tvHint;
     private AudioManager audioManager;
     private GestureDetector gestureDetector;
+    private SharedPreferences prefs;
 
+    private String uriStr;
     private boolean isLocked = false;
+    private boolean controlsVisible = false;
     private int resizeIndex = 0;
     private final int[] resizeModes = {
             AspectRatioFrameLayout.RESIZE_MODE_FIT,
@@ -57,6 +61,7 @@ public class PlayerActivity extends AppCompatActivity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setContentView(R.layout.activity_player);
 
+        prefs = getSharedPreferences("mix_prefs", MODE_PRIVATE);
         playerView = findViewById(R.id.playerView);
         topBar = findViewById(R.id.topBar);
         sideControls = findViewById(R.id.sideControls);
@@ -66,16 +71,29 @@ public class PlayerActivity extends AppCompatActivity {
 
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
 
-        String uriStr = getIntent().getStringExtra("uri");
+        uriStr = getIntent().getStringExtra("uri");
         String title = getIntent().getStringExtra("title");
         if (title != null) tvTitle.setText(title);
 
+        if (uriStr != null) {
+            prefs.edit()
+                    .putString("last_video_uri", uriStr)
+                    .putString("last_video_title", title == null ? "" : title)
+                    .apply();
+        }
+
         player = new ExoPlayer.Builder(this).build();
         playerView.setPlayer(player);
+        // Hide default controls initially so double-tap keeps screen clean
+        playerView.setUseController(false);
+        topBar.setVisibility(View.GONE);
+        sideControls.setVisibility(View.GONE);
 
         if (uriStr != null) {
             player.setMediaItem(MediaItem.fromUri(Uri.parse(uriStr)));
+            long resumePos = prefs.getLong("pos_" + uriStr, 0);
             player.prepare();
+            if (resumePos > 3000) player.seekTo(resumePos);
             player.play();
         }
 
@@ -84,7 +102,6 @@ public class PlayerActivity extends AppCompatActivity {
         findViewById(R.id.btnSubtitle).setOnClickListener(v -> showTrackDialog(C.TRACK_TYPE_TEXT, "Subtitles"));
         findViewById(R.id.btnAudioDelay).setOnClickListener(v -> showAudioDelayDialog());
         findViewById(R.id.btnSpeed).setOnClickListener(v -> showSpeedDialog());
-
         findViewById(R.id.btnLock).setOnClickListener(v -> setLocked(true));
         btnUnlock.setOnClickListener(v -> setLocked(false));
 
@@ -107,15 +124,36 @@ public class PlayerActivity extends AppCompatActivity {
 
         gestureDetector = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
             @Override
+            public boolean onSingleTapConfirmed(MotionEvent e) {
+                if (isLocked) return true;
+                controlsVisible = !controlsVisible;
+                playerView.setUseController(controlsVisible);
+                if (controlsVisible) playerView.showController();
+                else playerView.hideController();
+                topBar.setVisibility(controlsVisible ? View.VISIBLE : View.GONE);
+                sideControls.setVisibility(controlsVisible ? View.VISIBLE : View.GONE);
+                return true;
+            }
+
+            @Override
             public boolean onDoubleTap(MotionEvent e) {
                 if (isLocked) return true;
-                long pos = player.getCurrentPosition();
-                if (e.getX() < playerView.getWidth() / 2f) {
-                    player.seekTo(Math.max(0, pos - 10000));
+                float x = e.getX();
+                float w = playerView.getWidth();
+                if (x < w * 0.33f) {
+                    player.seekTo(Math.max(0, player.getCurrentPosition() - 10000));
                     showHint("<< -10s");
-                } else {
-                    player.seekTo(Math.min(player.getDuration(), pos + 10000));
+                } else if (x > w * 0.66f) {
+                    player.seekTo(Math.min(player.getDuration(), player.getCurrentPosition() + 10000));
                     showHint("+10s >>");
+                } else {
+                    if (player.isPlaying()) {
+                        player.pause();
+                        showHint("Paused");
+                    } else {
+                        player.play();
+                        showHint("Playing");
+                    }
                 }
                 return true;
             }
@@ -127,7 +165,7 @@ public class PlayerActivity extends AppCompatActivity {
             switch (event.getAction()) {
                 case MotionEvent.ACTION_DOWN:
                     startY = event.getY();
-                    return false;
+                    return true;
                 case MotionEvent.ACTION_MOVE:
                     float dy = startY - event.getY();
                     if (Math.abs(dy) > 35) {
@@ -141,22 +179,17 @@ public class PlayerActivity extends AppCompatActivity {
                     }
                     break;
             }
-            return false;
-        });
-
-        playerView.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) visibility -> {
-            if (!isLocked) {
-                topBar.setVisibility(visibility);
-                sideControls.setVisibility(visibility);
-            }
+            return true;
         });
     }
 
     private void setLocked(boolean lock) {
         isLocked = lock;
-        playerView.setUseController(!lock);
-        topBar.setVisibility(lock ? View.GONE : View.VISIBLE);
-        sideControls.setVisibility(lock ? View.GONE : View.VISIBLE);
+        controlsVisible = false;
+        playerView.setUseController(false);
+        playerView.hideController();
+        topBar.setVisibility(View.GONE);
+        sideControls.setVisibility(View.GONE);
         btnUnlock.setVisibility(lock ? View.VISIBLE : View.GONE);
         showHint(lock ? "Screen Locked" : "Unlocked");
     }
@@ -166,7 +199,6 @@ public class PlayerActivity extends AppCompatActivity {
         List<String> labels = new ArrayList<>();
         List<Tracks.Group> groups = new ArrayList<>();
         List<Integer> indices = new ArrayList<>();
-
         labels.add("Disable / Off");
         groups.add(null);
         indices.add(-1);
@@ -188,37 +220,28 @@ public class PlayerActivity extends AppCompatActivity {
                 .setTitle(title)
                 .setItems(labels.toArray(new String[0]), (d, which) -> {
                     if (which == 0) {
-                        player.setTrackSelectionParameters(
-                                player.getTrackSelectionParameters()
-                                        .buildUpon()
-                                        .setTrackTypeDisabled(trackType, true)
-                                        .build());
+                        player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                                .setTrackTypeDisabled(trackType, true).build());
                         showHint(title + ": OFF");
                     } else {
-                        Tracks.Group g = groups.get(which);
-                        int idx = indices.get(which);
-                        player.setTrackSelectionParameters(
-                                player.getTrackSelectionParameters()
-                                        .buildUpon()
-                                        .setTrackTypeDisabled(trackType, false)
-                                        .setOverrideForType(new TrackSelectionOverride(g.getMediaTrackGroup(), idx))
-                                        .build());
+                        player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                                .setTrackTypeDisabled(trackType, false)
+                                .setOverrideForType(new TrackSelectionOverride(groups.get(which).getMediaTrackGroup(), indices.get(which)))
+                                .build());
                         showHint(title + ": " + labels.get(which));
                     }
-                })
-                .show();
+                }).show();
     }
 
     private void showAudioDelayDialog() {
         String[] opts = {"-500 ms", "-100 ms", "Reset (0 ms)", "+100 ms", "+500 ms"};
         long[] vals = {-500, -100, 0, 100, 500};
         new AlertDialog.Builder(this)
-                .setTitle("Audio Delay (Current: " + audioDelayMs + " ms)")
+                .setTitle("Audio Delay (" + audioDelayMs + " ms)")
                 .setItems(opts, (d, which) -> {
                     audioDelayMs = (which == 2) ? 0 : audioDelayMs + vals[which];
                     showHint("Audio Delay: " + audioDelayMs + " ms");
-                })
-                .show();
+                }).show();
     }
 
     private void showSpeedDialog() {
@@ -229,8 +252,7 @@ public class PlayerActivity extends AppCompatActivity {
                 .setItems(labels, (d, which) -> {
                     player.setPlaybackSpeed(speeds[which]);
                     showHint("Speed: " + labels[which]);
-                })
-                .show();
+                }).show();
     }
 
     private void adjustBrightness(float delta) {
@@ -243,8 +265,8 @@ public class PlayerActivity extends AppCompatActivity {
     }
 
     private void adjustVolume(boolean up) {
-        int dir = up ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER;
-        audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, 0);
+        audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC,
+                up ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER, 0);
         int cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC);
         int max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
         showHint("Volume: " + (int) ((cur * 100f) / max) + "%");
@@ -254,21 +276,32 @@ public class PlayerActivity extends AppCompatActivity {
         tvHint.setText(text);
         tvHint.setVisibility(View.VISIBLE);
         handler.removeCallbacks(hideHint);
-        handler.postDelayed(hideHint, 1000);
+        handler.postDelayed(hideHint, 900);
+    }
+
+    private void saveProgress() {
+        if (player != null && uriStr != null) {
+            long pos = player.getCurrentPosition();
+            long dur = player.getDuration();
+            if (dur > 0 && pos >= dur - 3000) {
+                prefs.edit().remove("pos_" + uriStr).apply();
+            } else {
+                prefs.edit().putLong("pos_" + uriStr, pos).apply();
+            }
+        }
     }
 
     @Override
-    protected void onStop() {
-        super.onStop();
+    protected void onPause() {
+        super.onPause();
+        saveProgress();
         if (player != null) player.pause();
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        if (player != null) {
-            player.release();
-            player = null;
-        }
+        saveProgress();
+        if (player != null) { player.release(); player = null; }
     }
 }
