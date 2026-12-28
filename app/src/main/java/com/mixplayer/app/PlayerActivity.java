@@ -108,6 +108,21 @@ public class PlayerActivity extends AppCompatActivity {
 
         player = new ExoPlayer.Builder(this).build();
                 playerView.setPlayer(player);
+        // Ensure Next button is enabled & highlighted when more videos exist
+        try {
+            android.view.View nextBtn = playerView.findViewById(androidx.media3.ui.R.id.exo_next);
+            if (nextBtn != null) {
+                nextBtn.setEnabled(true);
+                nextBtn.setAlpha(1.0f);
+                nextBtn.setClickable(true);
+                nextBtn.setOnClickListener(v -> {
+                    if (player != null && player.hasNextMediaItem()) {
+                        player.seekToNextMediaItem();
+                    }
+                });
+            }
+        } catch (Exception ignored) {}
+
 
         // True Immersive Fullscreen & Display Cutout support (MX Player style)
         try {
@@ -149,6 +164,7 @@ public class PlayerActivity extends AppCompatActivity {
                 videoScale *= detector.getScaleFactor();
                 videoScale = Math.max(0.8f, Math.min(videoScale, 2.5f));
                 android.view.View surface = playerView.getVideoSurfaceView();
+                if (surface == null) surface = playerView;
                 if (surface != null) {
                     surface.setScaleX(videoScale);
                     surface.setScaleY(videoScale);
@@ -432,4 +448,13 @@ public class PlayerActivity extends AppCompatActivity {
         if (!handedToBg) saveProgress();
         if (player != null) { player.release(); player = null; }
     }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (ev.getPointerCount() >= 2 && scaleGestureDetector != null) {
+            scaleGestureDetector.onTouchEvent(ev);
+        }
+        return super.dispatchTouchEvent(ev);
+    }
+
 }
