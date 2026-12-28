@@ -8,6 +8,13 @@ import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import androidx.core.view.WindowInsetsControllerCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowCompat;
+import androidx.media3.ui.SubtitleView;
+import androidx.media3.ui.CaptionStyleCompat;
+import android.view.ScaleGestureDetector;
+import android.graphics.Color;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.GestureDetector;
@@ -34,6 +41,9 @@ import java.util.List;
 public class PlayerActivity extends AppCompatActivity {
     private ExoPlayer player;
     private PlayerView playerView;
+    private ScaleGestureDetector scaleGestureDetector;
+    private float videoScale = 1.0f;
+    private int currentResizeIdx = 0;
     private LinearLayout topBar, sideControls;
     private ImageButton btnUnlock;
     private TextView tvHint;
@@ -98,6 +108,62 @@ public class PlayerActivity extends AppCompatActivity {
 
         player = new ExoPlayer.Builder(this).build();
                 playerView.setPlayer(player);
+
+        // True Immersive Fullscreen & Display Cutout support (MX Player style)
+        try {
+            WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                WindowManager.LayoutParams lp = getWindow().getAttributes();
+                lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                getWindow().setAttributes(lp);
+            }
+            WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+            if (controller != null) {
+                controller.hide(WindowInsetsCompat.Type.systemBars());
+                controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            }
+        } catch (Exception ignored) {}
+
+        // Subtitle styling: remove black background box, add clean edge outline
+        try {
+            SubtitleView sv = playerView.getSubtitleView();
+            if (sv != null) {
+                CaptionStyleCompat style = new CaptionStyleCompat(
+                        Color.WHITE,
+                        Color.TRANSPARENT,
+                        Color.TRANSPARENT,
+                        CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                        Color.BLACK,
+                        null
+                );
+                sv.setStyle(style);
+                sv.setApplyEmbeddedStyles(false);
+                sv.setApplyEmbeddedFontSizes(false);
+            }
+        } catch (Exception ignored) {}
+
+        // 2-Finger Pinch-to-Zoom on video surface
+        scaleGestureDetector = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            @Override
+            public boolean onScale(ScaleGestureDetector detector) {
+                videoScale *= detector.getScaleFactor();
+                videoScale = Math.max(0.8f, Math.min(videoScale, 2.5f));
+                android.view.View surface = playerView.getVideoSurfaceView();
+                if (surface != null) {
+                    surface.setScaleX(videoScale);
+                    surface.setScaleY(videoScale);
+                }
+                int pct = Math.round(videoScale * 100);
+                android.widget.Toast.makeText(PlayerActivity.this, "Zoom: " + pct + "%", android.widget.Toast.LENGTH_SHORT).show();
+                return true;
+            }
+        });
+        playerView.setOnTouchListener((v, event) -> {
+            if (scaleGestureDetector != null) {
+                scaleGestureDetector.onTouchEvent(event);
+            }
+            return false;
+        });
         // Theme timeline / progress bar to match MIX Player purple OLED theme
         try {
             androidx.media3.ui.DefaultTimeBar tb = playerView.findViewById(androidx.media3.ui.R.id.exo_progress);
