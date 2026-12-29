@@ -130,7 +130,7 @@ public class DownloaderActivity extends Activity {
                     request.addOption("--merge-output-format", "mp4");
                 }
 
-                YoutubeDL.getInstance().execute(request, (progress, etaInSeconds, line) -> {
+                YoutubeDL.getInstance().execute(request, null, (progress, etaInSeconds, line) -> {
                     int pct = Math.max(0, Math.min(100, (int) progress));
                     String speed = parseSpeed(line);
                     String eta = formatEta(etaInSeconds);
