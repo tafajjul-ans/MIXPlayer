@@ -1,13 +1,13 @@
 package com.mixplayer.app;
 
 import android.app.Activity;
-import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Color;
 import android.media.MediaScannerConnection;
 import android.os.Bundle;
 import android.os.Environment;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
@@ -20,22 +20,31 @@ import android.widget.Toast;
 import com.yausername.ffmpeg.FFmpeg;
 import com.yausername.youtubedl_android.YoutubeDL;
 import com.yausername.youtubedl_android.YoutubeDLRequest;
+import com.yausername.youtubedl_android.YoutubeDLResponse;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class DownloaderActivity extends Activity {
 
-    private LinearLayout cardEngineInit, cardInput, cardProgress;
-    private TextView txtEngineBadge, txtInitTitle, txtStatusMsg, txtPercent, txtSpeed, txtEta;
-    private TextView chip1080, chip720, chipAudio;
+    private LinearLayout cardEngineInit, cardInput, cardProgress, qualityContainer;
+    private TextView txtEngineBadge, txtInitTitle, txtVideoTitle, txtStatusMsg, txtPercent, txtSpeed, txtEta;
     private EditText edtUrl;
-    private Button btnPaste, btnDownload;
+    private Button btnPaste, btnCheck, btnDownload;
     private ImageView btnDlBack;
     private ProgressBar progDownload;
 
-    private String selectedQuality = "1080p";
+    private String selectedQuality = "720p";
+    private final List<TextView> chipViews = new ArrayList<>();
     private final Pattern speedPattern = Pattern.compile("at\\s+([0-9.]+[A-Za-z/]+)");
 
     @Override
@@ -47,26 +56,26 @@ public class DownloaderActivity extends Activity {
         cardEngineInit = findViewById(R.id.cardEngineInit);
         cardInput = findViewById(R.id.cardInput);
         cardProgress = findViewById(R.id.cardProgress);
+        qualityContainer = findViewById(R.id.qualityContainer);
         txtEngineBadge = findViewById(R.id.txtEngineBadge);
         txtInitTitle = findViewById(R.id.txtInitTitle);
+        txtVideoTitle = findViewById(R.id.txtVideoTitle);
         txtStatusMsg = findViewById(R.id.txtStatusMsg);
         txtPercent = findViewById(R.id.txtPercent);
         txtSpeed = findViewById(R.id.txtSpeed);
         txtEta = findViewById(R.id.txtEta);
         edtUrl = findViewById(R.id.edtUrl);
         btnPaste = findViewById(R.id.btnPaste);
+        btnCheck = findViewById(R.id.btnCheck);
         btnDownload = findViewById(R.id.btnDownload);
         progDownload = findViewById(R.id.progDownload);
 
-        chip1080 = findViewById(R.id.chip1080);
-        chip720 = findViewById(R.id.chip720);
-        chipAudio = findViewById(R.id.chipAudio);
-
         btnDlBack.setOnClickListener(v -> finish());
-        setupChips();
         btnPaste.setOnClickListener(v -> pasteFromClipboard());
+        btnCheck.setOnClickListener(v -> fetchAvailableQualities());
         btnDownload.setOnClickListener(v -> startDownload());
 
+        renderQualityChips(new String[]{"720p", "480p", "MP3"});
         initBundledEngine();
     }
 
@@ -75,14 +84,23 @@ public class DownloaderActivity extends Activity {
             try {
                 YoutubeDL.getInstance().init(getApplicationContext());
                 FFmpeg.getInstance().init(getApplicationContext());
+
+                runOnUiThread(() -> txtInitTitle.setText("Updating yt-dlp for YouTube..."));
+                try {
+                    YoutubeDL.getInstance().updateYoutubeDL(getApplicationContext(), YoutubeDL.UpdateChannel._STABLE);
+                } catch (Exception ignored) {
+                    // Agar internet slow ho ya pehle se latest ho to crash na kare
+                }
+
                 runOnUiThread(() -> {
                     cardEngineInit.setVisibility(View.GONE);
                     cardInput.setAlpha(1.0f);
                     edtUrl.setEnabled(true);
                     btnPaste.setEnabled(true);
+                    btnCheck.setEnabled(true);
                     btnDownload.setEnabled(true);
-                    txtEngineBadge.setText("Engine: Ready (Built-in)");
-                    txtEngineBadge.setTextColor(Color.parseColor("#4ADE80"));
+                    txtEngineBadge.setText("Engine: Ready & Updated");
+                    txtEngineBadge.setTextColor(Color.parseColor("#A78BFA"));
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
@@ -92,6 +110,121 @@ public class DownloaderActivity extends Activity {
                 });
             }
         }).start();
+    }
+
+    private void fetchAvailableQualities() {
+        String url = edtUrl.getText().toString().trim();
+        if (url.isEmpty()) {
+            Toast.makeText(this, "Paste a link first", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        btnCheck.setEnabled(false);
+        btnCheck.setText("CHECKING...");
+        txtVideoTitle.setVisibility(View.VISIBLE);
+        txtVideoTitle.setText("Fetching available qualities...");
+
+        new Thread(() -> {
+            try {
+                YoutubeDLRequest req = new YoutubeDLRequest(url);
+                req.addOption("--dump-single-json");
+                req.addOption("--no-playlist");
+                req.addOption("--extractor-args", "youtube:player_client=android,web");
+
+                YoutubeDLResponse res = YoutubeDL.getInstance().execute(req, null, null);
+                JSONObject info = new JSONObject(res.getOut());
+                String title = info.optString("title", "Video");
+                JSONArray formats = info.optJSONArray("formats");
+
+                Set<Integer> heights = new LinkedHashSet<>();
+                if (formats != null) {
+                    for (int i = 0; i < formats.length(); i++) {
+                        JSONObject f = formats.optJSONObject(i);
+                        if (f != null) {
+                            String vcodec = f.optString("vcodec", "none");
+                            int h = f.optInt("height", 0);
+                            if (!"none".equals(vcodec) && h >= 144 && h <= 2160) {
+                                heights.add(h);
+                            }
+                        }
+                    }
+                }
+
+                List<Integer> sorted = new ArrayList<>(heights);
+                Collections.sort(sorted, Collections.reverseOrder());
+
+                List<String> labels = new ArrayList<>();
+                for (int h : sorted) {
+                    String q = h + "p";
+                    if (!labels.contains(q) && (h == 2160 || h == 1440 || h == 1080 || h == 720 || h == 480 || h == 360 || h == 240 || h == 144)) {
+                        labels.add(q);
+                    }
+                }
+                if (labels.isEmpty()) labels.add("720p");
+                labels.add("MP3");
+
+                String[] arr = labels.toArray(new String[0]);
+                runOnUiThread(() -> {
+                    txtVideoTitle.setText(title);
+                    renderQualityChips(arr);
+                    btnCheck.setEnabled(true);
+                    btnCheck.setText("CHECK AVAILABLE QUALITIES");
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    txtVideoTitle.setText("Could not fetch qualities. Check link.");
+                    btnCheck.setEnabled(true);
+                    btnCheck.setText("CHECK AVAILABLE QUALITIES");
+                });
+            }
+        }).start();
+    }
+
+    private void renderQualityChips(String[] qualities) {
+        qualityContainer.removeAllViews();
+        chipViews.clear();
+        if (qualities.length == 0) return;
+
+        selectedQuality = qualities[0];
+        float density = getResources().getDisplayMetrics().density;
+        int padH = (int) (18 * density);
+        int heightPx = (int) (36 * density);
+        int marginEnd = (int) (8 * density);
+
+        for (int i = 0; i < qualities.length; i++) {
+            final String q = qualities[i];
+            TextView chip = new TextView(this);
+            chip.setText(q);
+            chip.setTextSize(12);
+            chip.setGravity(Gravity.CENTER);
+            chip.setPadding(padH, 0, padH, 0);
+
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, heightPx);
+            lp.setMargins(0, 0, marginEnd, 0);
+            chip.setLayoutParams(lp);
+
+            if (i == 0) {
+                chip.setBackgroundResource(R.drawable.bg_dl_chip_active);
+                chip.setTextColor(Color.WHITE);
+            } else {
+                chip.setBackgroundResource(R.drawable.bg_dl_chip);
+                chip.setTextColor(Color.parseColor("#A79CC2"));
+            }
+
+            chip.setOnClickListener(v -> {
+                selectedQuality = q;
+                for (TextView c : chipViews) {
+                    c.setBackgroundResource(R.drawable.bg_dl_chip);
+                    c.setTextColor(Color.parseColor("#A79CC2"));
+                }
+                chip.setBackgroundResource(R.drawable.bg_dl_chip_active);
+                chip.setTextColor(Color.WHITE);
+            });
+
+            chipViews.add(chip);
+            qualityContainer.addView(chip);
+        }
     }
 
     private void startDownload() {
@@ -117,16 +250,15 @@ public class DownloaderActivity extends Activity {
                 YoutubeDLRequest request = new YoutubeDLRequest(url);
                 request.addOption("-o", outDir.getAbsolutePath() + "/%(title).80s.%(ext)s");
                 request.addOption("--no-playlist");
+                request.addOption("--extractor-args", "youtube:player_client=android,web");
 
-                if ("audio".equals(selectedQuality)) {
+                if ("MP3".equals(selectedQuality)) {
                     request.addOption("-f", "bestaudio/best");
                     request.addOption("-x");
                     request.addOption("--audio-format", "mp3");
-                } else if ("720p".equals(selectedQuality)) {
-                    request.addOption("-f", "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720]/best");
-                    request.addOption("--merge-output-format", "mp4");
                 } else {
-                    request.addOption("-f", "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080]/best");
+                    String h = selectedQuality.replace("p", "");
+                    request.addOption("-f", "bestvideo[height<=" + h + "][ext=mp4]+bestaudio[ext=m4a]/best[height<=" + h + "]/best");
                     request.addOption("--merge-output-format", "mp4");
                 }
 
@@ -140,12 +272,11 @@ public class DownloaderActivity extends Activity {
                         txtPercent.setText(pct + "%");
                         if (speed != null) txtSpeed.setText(speed);
                         txtEta.setText("ETA " + eta);
-                        txtStatusMsg.setText(line != null && line.contains("Merger") ? "Merging video & audio..." : "Downloading...");
+                        txtStatusMsg.setText(line != null && line.contains("Merger") ? "Merging video & audio..." : "Downloading (" + selectedQuality + ")...");
                     });
                     return null;
                 });
 
-                // Gallery aur MIXPlayer mein turant dikhane ke liye MediaStore scan
                 File[] files = outDir.listFiles();
                 if (files != null && files.length > 0) {
                     String[] paths = new String[files.length];
@@ -168,28 +299,6 @@ public class DownloaderActivity extends Activity {
                 });
             }
         }).start();
-    }
-
-    private void setupChips() {
-        View.OnClickListener l = v -> {
-            chip1080.setBackgroundResource(R.drawable.bg_dl_chip);
-            chip720.setBackgroundResource(R.drawable.bg_dl_chip);
-            chipAudio.setBackgroundResource(R.drawable.bg_dl_chip);
-            chip1080.setTextColor(Color.parseColor("#A0A0B8"));
-            chip720.setTextColor(Color.parseColor("#A0A0B8"));
-            chipAudio.setTextColor(Color.parseColor("#A0A0B8"));
-
-            TextView active = (TextView) v;
-            active.setBackgroundResource(R.drawable.bg_dl_chip_active);
-            active.setTextColor(Color.WHITE);
-
-            if (v.getId() == R.id.chip1080) selectedQuality = "1080p";
-            else if (v.getId() == R.id.chip720) selectedQuality = "720p";
-            else selectedQuality = "audio";
-        };
-        chip1080.setOnClickListener(l);
-        chip720.setOnClickListener(l);
-        chipAudio.setOnClickListener(l);
     }
 
     private void pasteFromClipboard() {
