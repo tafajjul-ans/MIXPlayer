@@ -75,7 +75,7 @@ public class DownloaderActivity extends Activity {
         btnCheck.setOnClickListener(v -> fetchAvailableQualities());
         btnDownload.setOnClickListener(v -> startDownload());
 
-        renderQualityChips(new String[]{"720p", "480p", "MP3"});
+        renderQualityChips(new String[]{"720p", "480p", "360p", "MP3"});
         initBundledEngine();
     }
 
@@ -87,9 +87,8 @@ public class DownloaderActivity extends Activity {
 
                 runOnUiThread(() -> txtInitTitle.setText("Updating yt-dlp for YouTube..."));
                 try {
-                    YoutubeDL.getInstance().updateYoutubeDL(getApplicationContext(), YoutubeDL.UpdateChannel._STABLE);
+                    YoutubeDL.getInstance().updateYoutubeDL(getApplicationContext(), YoutubeDL.UpdateChannel._NIGHTLY);
                 } catch (Exception ignored) {
-                    // Agar internet slow ho ya pehle se latest ho to crash na kare
                 }
 
                 runOnUiThread(() -> {
@@ -129,7 +128,8 @@ public class DownloaderActivity extends Activity {
                 YoutubeDLRequest req = new YoutubeDLRequest(url);
                 req.addOption("--dump-single-json");
                 req.addOption("--no-playlist");
-                req.addOption("--extractor-args", "youtube:player_client=tv_embedded,mweb,ios");
+                req.addOption("--no-check-certificates");
+                req.addOption("--extractor-args", "youtube:player_client=android_vr,web");
 
                 YoutubeDLResponse res = YoutubeDL.getInstance().execute(req, null, null);
                 JSONObject info = new JSONObject(res.getOut());
@@ -160,7 +160,11 @@ public class DownloaderActivity extends Activity {
                         labels.add(q);
                     }
                 }
-                if (labels.isEmpty()) labels.add("720p");
+                if (labels.isEmpty()) {
+                    labels.add("720p");
+                    labels.add("480p");
+                    labels.add("360p");
+                }
                 labels.add("MP3");
 
                 String[] arr = labels.toArray(new String[0]);
@@ -172,7 +176,7 @@ public class DownloaderActivity extends Activity {
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
-                    txtVideoTitle.setText("Could not fetch qualities. Check link.");
+                    txtVideoTitle.setText("Could not fetch list, you can still download.");
                     btnCheck.setEnabled(true);
                     btnCheck.setText("CHECK AVAILABLE QUALITIES");
                 });
@@ -250,7 +254,8 @@ public class DownloaderActivity extends Activity {
                 YoutubeDLRequest request = new YoutubeDLRequest(url);
                 request.addOption("-o", outDir.getAbsolutePath() + "/%(title).80s.%(ext)s");
                 request.addOption("--no-playlist");
-                request.addOption("--extractor-args", "youtube:player_client=tv_embedded,mweb,ios");
+                request.addOption("--no-check-certificates");
+                request.addOption("--extractor-args", "youtube:player_client=android_vr,web");
 
                 if ("MP3".equals(selectedQuality)) {
                     request.addOption("-f", "bestaudio/best");
@@ -258,7 +263,7 @@ public class DownloaderActivity extends Activity {
                     request.addOption("--audio-format", "mp3");
                 } else {
                     String h = selectedQuality.replace("p", "");
-                    request.addOption("-f", "bestvideo[height<=" + h + "][ext=mp4]+bestaudio[ext=m4a]/best[height<=" + h + "]/best");
+                    request.addOption("-f", "bestvideo[height<=" + h + "]+bestaudio/best[height<=" + h + "]/best");
                     request.addOption("--merge-output-format", "mp4");
                 }
 
