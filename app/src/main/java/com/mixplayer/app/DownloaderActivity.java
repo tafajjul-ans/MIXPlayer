@@ -131,7 +131,7 @@ public class DownloaderActivity extends Activity {
                 }
 
                 YoutubeDL.getInstance().execute(request, null, (progress, etaInSeconds, line) -> {
-                    int pct = Math.max(0, Math.min(100, (int) progress));
+                    int pct = progress != null ? Math.max(0, Math.min(100, progress.intValue())) : 0;
                     String speed = parseSpeed(line);
                     String eta = formatEta(etaInSeconds);
 
