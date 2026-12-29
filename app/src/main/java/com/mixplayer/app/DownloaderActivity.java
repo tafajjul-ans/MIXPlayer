@@ -60,6 +60,7 @@ public class DownloaderActivity extends Activity {
     private String selectedQuality = "720p";
     private final List<TextView> chipViews = new ArrayList<>();
     private final Pattern speedPattern = Pattern.compile("at\\s+([0-9.]+[A-Za-z/]+)");
+    private final Pattern sizePattern = Pattern.compile("of\\s+~?([0-9.]+)([A-Za-z]+)");
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -299,9 +300,9 @@ public class DownloaderActivity extends Activity {
         cardProgress.setVisibility(View.VISIBLE);
         progDownload.setProgress(0);
         txtStatusMsg.setText("Connecting...");
-        txtPercent.setText("0%");
+        txtPercent.setText("0 MB / --");
         txtSpeed.setText("-- MB/s");
-        txtEta.setText("ETA --");
+        txtEta.setText("-- left");
 
         new Thread(() -> {
             try {
@@ -324,13 +325,18 @@ public class DownloaderActivity extends Activity {
                 YoutubeDL.getInstance().execute(request, null, (progress, etaInSeconds, line) -> {
                     int pct = progress != null ? Math.max(0, Math.min(100, progress.intValue())) : 0;
                     String speed = parseSpeed(line);
-                    String eta = formatEta(etaInSeconds);
+                    String sizeInfo = parseDownloadedSize(line, pct);
+                    String timeLeft = formatTimeLeft(etaInSeconds);
 
                     runOnUiThread(() -> {
                         progDownload.setProgress(pct);
-                        txtPercent.setText(pct + "%");
-                        if (speed != null) txtSpeed.setText(speed);
-                        txtEta.setText("ETA " + eta);
+                        if (sizeInfo != null) {
+                            txtPercent.setText(sizeInfo + "  (" + pct + "%)");
+                        } else {
+                            txtPercent.setText(pct + "%");
+                        }
+                        if (speed != null) txtSpeed.setText(speed.replace("KiB/s", "KB/s").replace("MiB/s", "MB/s"));
+                        txtEta.setText(timeLeft);
                         txtStatusMsg.setText(line != null && line.contains("Merger") ? "Merging video & audio..." : "Downloading (" + selectedQuality + ")...");
                     });
                     return null;
@@ -386,7 +392,7 @@ public class DownloaderActivity extends Activity {
                 runOnUiThread(() -> {
                     progDownload.setIndeterminate(false);
                     progDownload.setProgress(0);
-                    txtPercent.setText("0%");
+                    txtPercent.setText("0 MB / --");
                     txtStatusMsg.setText("Termux Error: " + e.getMessage() + " (Make sure Termux server is running on port 5000)");
                     btnDownload.setEnabled(true);
                 });
@@ -539,5 +545,33 @@ public class DownloaderActivity extends Activity {
             cm.setPrimaryClip(ClipData.newPlainText("MIXPlayer Termux", text));
             Toast.makeText(this, toastMsg, Toast.LENGTH_LONG).show();
         }
+    }
+
+    private String parseDownloadedSize(String line, int pct) {
+        if (line == null) return null;
+        Matcher m = sizePattern.matcher(line);
+        if (m.find()) {
+            try {
+                double totalVal = Double.parseDouble(m.group(1));
+                String unit = m.group(2).replace("KiB", "KB").replace("MiB", "MB").replace("GiB", "GB");
+                double doneVal = (totalVal * pct) / 100.0;
+                if (unit.equals("MB") && doneVal < 1.0 && totalVal < 10.0) {
+                    return String.format("%.0f KB / %.2f MB", doneVal * 1024, totalVal);
+                }
+                return String.format("%.2f %s / %.2f %s", doneVal, unit, totalVal, unit);
+            } catch (Exception ignored) {}
+        }
+        return null;
+    }
+
+    private String formatTimeLeft(long sec) {
+        if (sec <= 0) return "Calculating...";
+        if (sec < 60) return sec + "s left";
+        long m = sec / 60;
+        long s = sec % 60;
+        if (m < 60) return String.format("%dm %02ds left", m, s);
+        long h = m / 60;
+        m = m % 60;
+        return String.format("%dh %02dm left", h, m);
     }
 }
