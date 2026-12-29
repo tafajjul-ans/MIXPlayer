@@ -2,7 +2,7 @@ name: Build MIX Player APK
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, feature/downloader ]
   workflow_dispatch:
 
 jobs:
