@@ -1,7 +1,11 @@
 package com.mixplayer.app;
 
 import android.app.Activity;
+import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.content.Context;
 import android.graphics.Color;
 import android.media.MediaScannerConnection;
@@ -44,10 +48,10 @@ public class DownloaderActivity extends Activity {
 
     private static final String TERMUX_SERVER_URL = "http://127.0.0.1:5000";
 
-    private LinearLayout cardEngineInit, cardInput, cardProgress, qualityContainer;
-    private TextView txtEngineBadge, txtInitTitle, txtVideoTitle, txtStatusMsg, txtPercent, txtSpeed, txtEta, btnToggleTermux;
+    private LinearLayout cardEngineInit, cardTermuxHelper, cardInput, cardProgress, qualityContainer;
+    private TextView txtEngineBadge, txtTermuxStatus, txtInitTitle, txtVideoTitle, txtStatusMsg, txtPercent, txtSpeed, txtEta, btnToggleTermux;
     private EditText edtUrl;
-    private Button btnPaste, btnCheck, btnDownload;
+    private Button btnTermuxAction, btnCopySetup, btnPaste, btnCheck, btnDownload;
     private ImageView btnDlBack;
     private ProgressBar progDownload;
 
@@ -65,6 +69,10 @@ public class DownloaderActivity extends Activity {
         btnDlBack = findViewById(R.id.btnDlBack);
         btnToggleTermux = findViewById(R.id.btnToggleTermux);
         cardEngineInit = findViewById(R.id.cardEngineInit);
+        cardTermuxHelper = findViewById(R.id.cardTermuxHelper);
+        txtTermuxStatus = findViewById(R.id.txtTermuxStatus);
+        btnTermuxAction = findViewById(R.id.btnTermuxAction);
+        btnCopySetup = findViewById(R.id.btnCopySetup);
         cardInput = findViewById(R.id.cardInput);
         cardProgress = findViewById(R.id.cardProgress);
         qualityContainer = findViewById(R.id.qualityContainer);
@@ -83,6 +91,8 @@ public class DownloaderActivity extends Activity {
 
         btnDlBack.setOnClickListener(v -> finish());
         btnToggleTermux.setOnClickListener(v -> toggleMode());
+        btnTermuxAction.setOnClickListener(v -> handleTermuxAction());
+        btnCopySetup.setOnClickListener(v -> copyText("termux-setup-storage && pkg update -y && pkg install python ffmpeg -y && pip install flask yt-dlp", "Full setup command copied!"));
         btnPaste.setOnClickListener(v -> pasteFromClipboard());
         btnCheck.setOnClickListener(v -> fetchAvailableQualities());
         btnDownload.setOnClickListener(v -> startDownload());
@@ -101,8 +111,10 @@ public class DownloaderActivity extends Activity {
             enableInputs(true);
             txtEngineBadge.setText("Mode: Local Termux (127.0.0.1:5000)");
             txtEngineBadge.setTextColor(Color.parseColor("#4ADE80"));
+            updateTermuxHelperUI();
             Toast.makeText(this, "Local Termux mode ON", Toast.LENGTH_SHORT).show();
         } else {
+            cardTermuxHelper.setVisibility(View.GONE);
             btnToggleTermux.setText("TERMUX: OFF");
             btnToggleTermux.setBackgroundResource(R.drawable.bg_dl_chip);
             btnToggleTermux.setTextColor(Color.parseColor("#A79CC2"));
@@ -479,5 +491,53 @@ public class DownloaderActivity extends Activity {
         long m = sec / 60;
         long s = sec % 60;
         return m > 0 ? String.format("%dm %02ds", m, s) : s + "s";
+    }
+
+    private boolean isTermuxInstalled() {
+        try {
+            getPackageManager().getPackageInfo("com.termux", 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
+    private void updateTermuxHelperUI() {
+        cardTermuxHelper.setVisibility(View.VISIBLE);
+        if (isTermuxInstalled()) {
+            txtTermuxStatus.setText("Termux installed! Tap below to copy command & launch.");
+            txtTermuxStatus.setTextColor(Color.parseColor("#4ADE80"));
+            btnTermuxAction.setText("COPY & OPEN TERMUX");
+        } else {
+            txtTermuxStatus.setText("Termux not found. Install it from Play Store.");
+            txtTermuxStatus.setTextColor(Color.parseColor("#FBBF24"));
+            btnTermuxAction.setText("INSTALL TERMUX");
+        }
+    }
+
+    private void handleTermuxAction() {
+        if (isTermuxInstalled()) {
+            copyText("python ~/mix_server.py", "Start command copied! Paste & press Enter in Termux.");
+            Intent launch = getPackageManager().getLaunchIntentForPackage("com.termux");
+            if (launch != null) {
+                startActivity(launch);
+            } else {
+                Toast.makeText(this, "Could not launch Termux", Toast.LENGTH_SHORT).show();
+            }
+        } else {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.termux")));
+            } catch (Exception e) {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=com.termux")));
+            }
+        }
+    }
+
+    private void copyText(String text, String toastMsg) {
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm != null) {
+            cm.setPrimaryClip(ClipData.newPlainText("MIXPlayer Termux", text));
+            Toast.makeText(this, toastMsg, Toast.LENGTH_LONG).show();
+        }
     }
 }
