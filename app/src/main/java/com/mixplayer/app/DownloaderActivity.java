@@ -129,7 +129,7 @@ public class DownloaderActivity extends Activity {
                 req.addOption("--dump-single-json");
                 req.addOption("--no-playlist");
                 req.addOption("--no-check-certificates");
-                req.addOption("--extractor-args", "youtube:player_client=android_vr,web");
+                req.addOption("--extractor-args", "youtube:player_client=tv");
 
                 YoutubeDLResponse res = YoutubeDL.getInstance().execute(req, null, null);
                 JSONObject info = new JSONObject(res.getOut());
@@ -255,7 +255,7 @@ public class DownloaderActivity extends Activity {
                 request.addOption("-o", outDir.getAbsolutePath() + "/%(title).80s.%(ext)s");
                 request.addOption("--no-playlist");
                 request.addOption("--no-check-certificates");
-                request.addOption("--extractor-args", "youtube:player_client=android_vr,web");
+                request.addOption("--extractor-args", "youtube:player_client=tv");
 
                 if ("MP3".equals(selectedQuality)) {
                     request.addOption("-f", "bestaudio/best");
