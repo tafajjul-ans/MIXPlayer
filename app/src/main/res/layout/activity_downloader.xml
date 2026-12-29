@@ -29,14 +29,28 @@
                 android:contentDescription="Back" />
 
             <TextView
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_weight="1"
                 android:text="MIX DOWNLOADER"
                 android:textColor="#FFFFFF"
                 android:textSize="20sp"
                 android:textStyle="bold"
                 android:letterSpacing="0.06"
                 android:layout_marginLeft="10dp" />
+
+            <TextView
+                android:id="@+id/btnToggleTermux"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:gravity="center"
+                android:paddingLeft="12dp"
+                android:paddingRight="12dp"
+                android:background="@drawable/bg_dl_chip"
+                android:text="TERMUX: OFF"
+                android:textColor="#A79CC2"
+                android:textSize="11sp"
+                android:textStyle="bold" />
         </LinearLayout>
 
         <TextView

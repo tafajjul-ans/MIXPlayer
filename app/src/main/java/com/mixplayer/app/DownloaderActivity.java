@@ -25,7 +25,13 @@ import com.yausername.youtubedl_android.YoutubeDLResponse;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.BufferedReader;
 import java.io.File;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -36,13 +42,17 @@ import java.util.regex.Pattern;
 
 public class DownloaderActivity extends Activity {
 
+    private static final String TERMUX_SERVER_URL = "http://127.0.0.1:5000";
+
     private LinearLayout cardEngineInit, cardInput, cardProgress, qualityContainer;
-    private TextView txtEngineBadge, txtInitTitle, txtVideoTitle, txtStatusMsg, txtPercent, txtSpeed, txtEta;
+    private TextView txtEngineBadge, txtInitTitle, txtVideoTitle, txtStatusMsg, txtPercent, txtSpeed, txtEta, btnToggleTermux;
     private EditText edtUrl;
     private Button btnPaste, btnCheck, btnDownload;
     private ImageView btnDlBack;
     private ProgressBar progDownload;
 
+    private boolean useTermuxMode = false;
+    private boolean builtInReady = false;
     private String selectedQuality = "720p";
     private final List<TextView> chipViews = new ArrayList<>();
     private final Pattern speedPattern = Pattern.compile("at\\s+([0-9.]+[A-Za-z/]+)");
@@ -53,6 +63,7 @@ public class DownloaderActivity extends Activity {
         setContentView(R.layout.activity_downloader);
 
         btnDlBack = findViewById(R.id.btnDlBack);
+        btnToggleTermux = findViewById(R.id.btnToggleTermux);
         cardEngineInit = findViewById(R.id.cardEngineInit);
         cardInput = findViewById(R.id.cardInput);
         cardProgress = findViewById(R.id.cardProgress);
@@ -71,12 +82,49 @@ public class DownloaderActivity extends Activity {
         progDownload = findViewById(R.id.progDownload);
 
         btnDlBack.setOnClickListener(v -> finish());
+        btnToggleTermux.setOnClickListener(v -> toggleMode());
         btnPaste.setOnClickListener(v -> pasteFromClipboard());
         btnCheck.setOnClickListener(v -> fetchAvailableQualities());
         btnDownload.setOnClickListener(v -> startDownload());
 
-        renderQualityChips(new String[]{"720p", "480p", "360p", "MP3"});
+        renderQualityChips(new String[]{"1080p", "720p", "480p", "360p", "MP3"});
         initBundledEngine();
+    }
+
+    private void toggleMode() {
+        useTermuxMode = !useTermuxMode;
+        if (useTermuxMode) {
+            btnToggleTermux.setText("TERMUX: ON");
+            btnToggleTermux.setBackgroundResource(R.drawable.bg_dl_chip_active);
+            btnToggleTermux.setTextColor(Color.WHITE);
+            cardEngineInit.setVisibility(View.GONE);
+            enableInputs(true);
+            txtEngineBadge.setText("Mode: Local Termux (127.0.0.1:5000)");
+            txtEngineBadge.setTextColor(Color.parseColor("#4ADE80"));
+            Toast.makeText(this, "Local Termux mode ON", Toast.LENGTH_SHORT).show();
+        } else {
+            btnToggleTermux.setText("TERMUX: OFF");
+            btnToggleTermux.setBackgroundResource(R.drawable.bg_dl_chip);
+            btnToggleTermux.setTextColor(Color.parseColor("#A79CC2"));
+            if (builtInReady) {
+                txtEngineBadge.setText("Engine: Ready & Updated");
+                txtEngineBadge.setTextColor(Color.parseColor("#A78BFA"));
+                enableInputs(true);
+            } else {
+                cardEngineInit.setVisibility(View.VISIBLE);
+                txtEngineBadge.setText("Engine: Preparing...");
+                txtEngineBadge.setTextColor(Color.parseColor("#FBBF24"));
+                enableInputs(false);
+            }
+        }
+    }
+
+    private void enableInputs(boolean enable) {
+        cardInput.setAlpha(enable ? 1.0f : 0.45f);
+        edtUrl.setEnabled(enable);
+        btnPaste.setEnabled(enable);
+        btnCheck.setEnabled(enable);
+        btnDownload.setEnabled(enable);
     }
 
     private void initBundledEngine() {
@@ -85,27 +133,30 @@ public class DownloaderActivity extends Activity {
                 YoutubeDL.getInstance().init(getApplicationContext());
                 FFmpeg.getInstance().init(getApplicationContext());
 
-                runOnUiThread(() -> txtInitTitle.setText("Updating yt-dlp for YouTube..."));
+                runOnUiThread(() -> {
+                    if (!useTermuxMode) txtInitTitle.setText("Updating yt-dlp for YouTube...");
+                });
                 try {
                     YoutubeDL.getInstance().updateYoutubeDL(getApplicationContext(), YoutubeDL.UpdateChannel._NIGHTLY);
                 } catch (Exception ignored) {
                 }
 
+                builtInReady = true;
                 runOnUiThread(() -> {
-                    cardEngineInit.setVisibility(View.GONE);
-                    cardInput.setAlpha(1.0f);
-                    edtUrl.setEnabled(true);
-                    btnPaste.setEnabled(true);
-                    btnCheck.setEnabled(true);
-                    btnDownload.setEnabled(true);
-                    txtEngineBadge.setText("Engine: Ready & Updated");
-                    txtEngineBadge.setTextColor(Color.parseColor("#A78BFA"));
+                    if (!useTermuxMode) {
+                        cardEngineInit.setVisibility(View.GONE);
+                        enableInputs(true);
+                        txtEngineBadge.setText("Engine: Ready & Updated");
+                        txtEngineBadge.setTextColor(Color.parseColor("#A78BFA"));
+                    }
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
-                    txtInitTitle.setText("Engine failed: " + e.getMessage());
-                    txtEngineBadge.setText("Engine: Error");
-                    txtEngineBadge.setTextColor(Color.parseColor("#FF5C5C"));
+                    if (!useTermuxMode) {
+                        txtInitTitle.setText("Engine failed: " + e.getMessage());
+                        txtEngineBadge.setText("Engine: Error (Switch to TERMUX ON)");
+                        txtEngineBadge.setTextColor(Color.parseColor("#FF5C5C"));
+                    }
                 });
             }
         }).start();
@@ -115,6 +166,11 @@ public class DownloaderActivity extends Activity {
         String url = edtUrl.getText().toString().trim();
         if (url.isEmpty()) {
             Toast.makeText(this, "Paste a link first", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        if (useTermuxMode) {
+            fetchViaTermux(url);
             return;
         }
 
@@ -176,7 +232,7 @@ public class DownloaderActivity extends Activity {
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
-                    txtVideoTitle.setText("Could not fetch list, you can still download.");
+                    txtVideoTitle.setText("Could not fetch list. Try TERMUX: ON.");
                     btnCheck.setEnabled(true);
                     btnCheck.setText("CHECK AVAILABLE QUALITIES");
                 });
@@ -184,57 +240,43 @@ public class DownloaderActivity extends Activity {
         }).start();
     }
 
-    private void renderQualityChips(String[] qualities) {
-        qualityContainer.removeAllViews();
-        chipViews.clear();
-        if (qualities.length == 0) return;
+    private void fetchViaTermux(String videoUrl) {
+        btnCheck.setEnabled(false);
+        btnCheck.setText("CHECKING TERMUX...");
+        txtVideoTitle.setVisibility(View.VISIBLE);
+        txtVideoTitle.setText("Querying local Termux server...");
 
-        selectedQuality = qualities[0];
-        float density = getResources().getDisplayMetrics().density;
-        int padH = (int) (18 * density);
-        int heightPx = (int) (36 * density);
-        int marginEnd = (int) (8 * density);
-
-        for (int i = 0; i < qualities.length; i++) {
-            final String q = qualities[i];
-            TextView chip = new TextView(this);
-            chip.setText(q);
-            chip.setTextSize(12);
-            chip.setGravity(Gravity.CENTER);
-            chip.setPadding(padH, 0, padH, 0);
-
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, heightPx);
-            lp.setMargins(0, 0, marginEnd, 0);
-            chip.setLayoutParams(lp);
-
-            if (i == 0) {
-                chip.setBackgroundResource(R.drawable.bg_dl_chip_active);
-                chip.setTextColor(Color.WHITE);
-            } else {
-                chip.setBackgroundResource(R.drawable.bg_dl_chip);
-                chip.setTextColor(Color.parseColor("#A79CC2"));
+        new Thread(() -> {
+            try {
+                JSONObject body = new JSONObject();
+                body.put("url", videoUrl);
+                String resp = postJson(TERMUX_SERVER_URL + "/info", body.toString());
+                JSONObject json = new JSONObject(resp);
+                String title = json.optString("title", "Video ready (Termux)");
+                runOnUiThread(() -> {
+                    txtVideoTitle.setText(title);
+                    btnCheck.setEnabled(true);
+                    btnCheck.setText("CHECK AVAILABLE QUALITIES");
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    txtVideoTitle.setText("Termux server response not found on :5000 (you can still press START DOWNLOAD).");
+                    btnCheck.setEnabled(true);
+                    btnCheck.setText("CHECK AVAILABLE QUALITIES");
+                });
             }
-
-            chip.setOnClickListener(v -> {
-                selectedQuality = q;
-                for (TextView c : chipViews) {
-                    c.setBackgroundResource(R.drawable.bg_dl_chip);
-                    c.setTextColor(Color.parseColor("#A79CC2"));
-                }
-                chip.setBackgroundResource(R.drawable.bg_dl_chip_active);
-                chip.setTextColor(Color.WHITE);
-            });
-
-            chipViews.add(chip);
-            qualityContainer.addView(chip);
-        }
+        }).start();
     }
 
     private void startDownload() {
         String url = edtUrl.getText().toString().trim();
         if (url.isEmpty()) {
             Toast.makeText(this, "Paste a link first", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        if (useTermuxMode) {
+            downloadViaTermux(url);
             return;
         }
 
@@ -282,13 +324,7 @@ public class DownloaderActivity extends Activity {
                     return null;
                 });
 
-                File[] files = outDir.listFiles();
-                if (files != null && files.length > 0) {
-                    String[] paths = new String[files.length];
-                    for (int i = 0; i < files.length; i++) paths[i] = files[i].getAbsolutePath();
-                    MediaScannerConnection.scanFile(getApplicationContext(), paths, null, null);
-                }
-
+                scanDownloads(outDir);
                 runOnUiThread(() -> {
                     progDownload.setProgress(100);
                     txtPercent.setText("100%");
@@ -304,6 +340,124 @@ public class DownloaderActivity extends Activity {
                 });
             }
         }).start();
+    }
+
+    private void downloadViaTermux(String videoUrl) {
+        btnDownload.setEnabled(false);
+        cardProgress.setVisibility(View.VISIBLE);
+        progDownload.setIndeterminate(true);
+        txtStatusMsg.setText("Sending to Local Termux (127.0.0.1:5000)...");
+        txtPercent.setText("...");
+        txtSpeed.setText("Termux");
+        txtEta.setText(selectedQuality);
+
+        new Thread(() -> {
+            try {
+                JSONObject body = new JSONObject();
+                body.put("url", videoUrl);
+                body.put("quality", selectedQuality);
+                body.put("format", "MP3".equals(selectedQuality) ? "mp3" : "mp4");
+
+                String resp = postJson(TERMUX_SERVER_URL + "/download", body.toString());
+                File outDir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "MIXPlayer");
+                scanDownloads(outDir);
+
+                runOnUiThread(() -> {
+                    progDownload.setIndeterminate(false);
+                    progDownload.setProgress(100);
+                    txtPercent.setText("100%");
+                    txtStatusMsg.setText("Sent/Done via Termux: " + resp);
+                    txtEta.setText("Done");
+                    btnDownload.setEnabled(true);
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    progDownload.setIndeterminate(false);
+                    progDownload.setProgress(0);
+                    txtPercent.setText("0%");
+                    txtStatusMsg.setText("Termux Error: " + e.getMessage() + " (Make sure Termux server is running on port 5000)");
+                    btnDownload.setEnabled(true);
+                });
+            }
+        }).start();
+    }
+
+    private String postJson(String endpoint, String jsonBody) throws Exception {
+        HttpURLConnection conn = (HttpURLConnection) new URL(endpoint).openConnection();
+        conn.setRequestMethod("POST");
+        conn.setConnectTimeout(10000);
+        conn.setReadTimeout(300000);
+        conn.setRequestProperty("Content-Type", "application/json");
+        conn.setDoOutput(true);
+        try (OutputStream os = conn.getOutputStream()) {
+            os.write(jsonBody.getBytes(StandardCharsets.UTF_8));
+        }
+        int code = conn.getResponseCode();
+        BufferedReader br = new BufferedReader(new InputStreamReader(
+                code >= 200 && code < 300 ? conn.getInputStream() : conn.getErrorStream()));
+        StringBuilder sb = new StringBuilder();
+        String line;
+        while ((line = br.readLine()) != null) sb.append(line);
+        br.close();
+        if (code < 200 || code >= 300) throw new Exception("HTTP " + code + ": " + sb.toString());
+        return sb.toString();
+    }
+
+    private void scanDownloads(File outDir) {
+        if (outDir == null || !outDir.exists()) return;
+        File[] files = outDir.listFiles();
+        if (files != null && files.length > 0) {
+            String[] paths = new String[files.length];
+            for (int i = 0; i < files.length; i++) paths[i] = files[i].getAbsolutePath();
+            MediaScannerConnection.scanFile(getApplicationContext(), paths, null, null);
+        }
+    }
+
+    private void renderQualityChips(String[] qualities) {
+        qualityContainer.removeAllViews();
+        chipViews.clear();
+        if (qualities.length == 0) return;
+
+        selectedQuality = qualities[0];
+        float density = getResources().getDisplayMetrics().density;
+        int padH = (int) (18 * density);
+        int heightPx = (int) (36 * density);
+        int marginEnd = (int) (8 * density);
+
+        for (int i = 0; i < qualities.length; i++) {
+            final String q = qualities[i];
+            TextView chip = new TextView(this);
+            chip.setText(q);
+            chip.setTextSize(12);
+            chip.setGravity(Gravity.CENTER);
+            chip.setPadding(padH, 0, padH, 0);
+
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, heightPx);
+            lp.setMargins(0, 0, marginEnd, 0);
+            chip.setLayoutParams(lp);
+
+            if (i == 0) {
+                chip.setBackgroundResource(R.drawable.bg_dl_chip_active);
+                chip.setTextColor(Color.WHITE);
+            } else {
+                chip.setBackgroundResource(R.drawable.bg_dl_chip);
+                chip.setTextColor(Color.parseColor("#A79CC2"));
+            }
+
+            chip.setOnClickListener(v -> {
+                selectedQuality = q;
+                for (TextView c : chipViews) {
+                    c.setBackgroundResource(R.drawable.bg_dl_chip);
+                    c.setTextColor(Color.parseColor("#A79CC2"));
+                }
+                chip.setBackgroundResource(R.drawable.bg_dl_chip_active);
+                chip.setTextColor(Color.WHITE);
+            });
+
+            chipViews.add(chip);
+            qualityContainer.addView(chip);
+        }
     }
 
     private void pasteFromClipboard() {
