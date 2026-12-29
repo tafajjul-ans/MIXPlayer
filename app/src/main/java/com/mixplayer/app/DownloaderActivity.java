@@ -129,7 +129,7 @@ public class DownloaderActivity extends Activity {
                 YoutubeDLRequest req = new YoutubeDLRequest(url);
                 req.addOption("--dump-single-json");
                 req.addOption("--no-playlist");
-                req.addOption("--extractor-args", "youtube:player_client=android,web");
+                req.addOption("--extractor-args", "youtube:player_client=tv_embedded,mweb,ios");
 
                 YoutubeDLResponse res = YoutubeDL.getInstance().execute(req, null, null);
                 JSONObject info = new JSONObject(res.getOut());
@@ -250,7 +250,7 @@ public class DownloaderActivity extends Activity {
                 YoutubeDLRequest request = new YoutubeDLRequest(url);
                 request.addOption("-o", outDir.getAbsolutePath() + "/%(title).80s.%(ext)s");
                 request.addOption("--no-playlist");
-                request.addOption("--extractor-args", "youtube:player_client=android,web");
+                request.addOption("--extractor-args", "youtube:player_client=tv_embedded,mweb,ios");
 
                 if ("MP3".equals(selectedQuality)) {
                     request.addOption("-f", "bestaudio/best");
