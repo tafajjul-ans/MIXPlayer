@@ -195,6 +195,9 @@ public class MainActivity extends AppCompatActivity {
                 etSearch.setText("");
                 loadAllMedia();
                 return true;
+            } else if (item.getItemId() == R.id.nav_download) {
+                startActivity(new Intent(MainActivity.this, DownloaderActivity.class));
+                return false;
             }
             return false;
         });
