@@ -112,6 +112,18 @@
                 android:textSize="13sp"
                 android:textStyle="bold" />
 
+            <TextView
+                android:id="@+id/txtTermuxGuide"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:padding="10dp"
+                android:background="#0A0812"
+                android:text="How to use (English):\n1. First time only: Tap COPY SETUP, open Termux, paste &amp; press Enter.\n2. Every time: Tap COPY &amp; OPEN TERMUX, paste &amp; press Enter.\n3. Keep Termux running in background, then come back and tap START DOWNLOAD.\n\nKaise use karein (Hindi):\n1. Pehli baar: COPY SETUP dabayein, Termux kholkar paste karein aur Enter dabayein.\n2. Har baar: COPY &amp; OPEN TERMUX dabayein, paste karke Enter dabayein.\n3. Termux ko background mein chalne dein, phir wapas aakar START DOWNLOAD dabayein."
+                android:textColor="#B8AED1"
+                android:textSize="11sp"
+                android:lineSpacingExtra="3dp" />
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
